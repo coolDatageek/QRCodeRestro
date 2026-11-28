@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import type { HubConnection } from '@microsoft/signalr'
-import { BarChart3, BookOpen, ChefHat, Gift, LayoutGrid, LogOut, Menu as MenuIcon, QrCode, Settings, Users, Volume2, VolumeX, WifiOff, X, Bell } from 'lucide-react'
+import { BarChart3, BookOpen, ChefHat, FileSpreadsheet, Gift, LayoutGrid, LogOut, Menu as MenuIcon, QrCode, Settings, Users, Volume2, VolumeX, WifiOff, X, Bell } from 'lucide-react'
 import { api, createHub, staffAuth } from '../lib/api'
 import type { Order, Settings as SettingsT, Staff, StaffRole } from '../lib/types'
 import { audioReady, beep, bell, setCurrency, unlockAudio } from '../lib/format'
@@ -79,6 +79,7 @@ const nav: { to: string; label: string; icon: ReactNode; roles: StaffRole[] }[] 
   { to: '/admin', label: 'Live orders', icon: <ChefHat className="size-5" />, roles: ['Owner', 'Manager', 'Waiter', 'Kitchen'] },
   { to: '/admin/tables', label: 'Tables & bills', icon: <LayoutGrid className="size-5" />, roles: ['Owner', 'Manager', 'Waiter'] },
   { to: '/admin/sales', label: 'Sales dashboard', icon: <BarChart3 className="size-5" />, roles: ['Owner', 'Manager'] },
+  { to: '/admin/report', label: 'Sales report', icon: <FileSpreadsheet className="size-5" />, roles: ['Owner', 'Manager'] },
   { to: '/admin/offers', label: 'Combos & deals', icon: <Gift className="size-5" />, roles: ['Owner', 'Manager'] },
   { to: '/admin/menu', label: 'Menu', icon: <BookOpen className="size-5" />, roles: ['Owner', 'Manager', 'Waiter', 'Kitchen'] },
   { to: '/admin/customers', label: 'Customers', icon: <Users className="size-5" />, roles: ['Owner', 'Manager'] },

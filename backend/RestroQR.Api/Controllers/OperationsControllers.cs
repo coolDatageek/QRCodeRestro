@@ -160,3 +160,46 @@ public class AnalyticsController(AnalyticsService analytics, AppDbContext db) : 
     [Authorize(Roles = Roles.FloorStaff)]
     public Task<LiveSnapshot> Live(CancellationToken ct) => analytics.GetLiveSnapshotAsync(ct);
 }
+
+[ApiController]
+[Route("api/admin/reports")]
+[Authorize(Roles = Roles.Management)]
+public class ReportsController(ReportService reports, AppDbContext db) : ControllerBase
+{
+    private async Task<ReportService.Filter> FilterAsync(DateOnly? from, DateOnly? to, string? payment, string? search, int? table, CancellationToken ct)
+    {
+        var today = TimeHelper.Today((await db.GetSettingsAsync(ct)).TimeZone);
+        var end = to ?? today;
+        var start = from ?? end.AddDays(-6);
+        if (Math.Abs(end.DayNumber - start.DayNumber) > 731) throw AppException.BadRequest("Please choose a range of 2 years or less.");
+        return new ReportService.Filter(start, end, payment, search, table);
+    }
+
+    /// <summary>Every order in the range with customer, items, amount and payment status.</summary>
+    [HttpGet("orders")]
+    public async Task<OrderReport> Orders([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] string? payment,
+        [FromQuery] string? search, [FromQuery] int? table, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken ct = default) =>
+        await reports.OrdersAsync(await FilterAsync(from, to, payment, search, table, ct), page, pageSize, ct);
+
+    [HttpGet("orders.csv")]
+    public async Task<IActionResult> OrdersCsv([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] string? payment,
+        [FromQuery] string? search, [FromQuery] int? table, CancellationToken ct = default)
+    {
+        var f = await FilterAsync(from, to, payment, search, table, ct);
+        return File(await reports.OrdersCsvAsync(f, ct), "text/csv", $"orders-{f.From:yyyy-MM-dd}-to-{f.To:yyyy-MM-dd}.csv");
+    }
+
+    /// <summary>Every closed bill in the range with customer, totals, GST and payment.</summary>
+    [HttpGet("bills")]
+    public async Task<BillReport> Bills([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] string? payment,
+        [FromQuery] string? search, [FromQuery] int? table, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken ct = default) =>
+        await reports.BillsAsync(await FilterAsync(from, to, payment, search, table, ct), page, pageSize, ct);
+
+    [HttpGet("bills.csv")]
+    public async Task<IActionResult> BillsCsv([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] string? payment,
+        [FromQuery] string? search, [FromQuery] int? table, CancellationToken ct = default)
+    {
+        var f = await FilterAsync(from, to, payment, search, table, ct);
+        return File(await reports.BillsCsvAsync(f, ct), "text/csv", $"bills-{f.From:yyyy-MM-dd}-to-{f.To:yyyy-MM-dd}.csv");
+    }
+}

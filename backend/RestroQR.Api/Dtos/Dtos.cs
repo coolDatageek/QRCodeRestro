@@ -176,3 +176,15 @@ public record InvoiceDto(
 
 public record MyBillItem(string ShareToken, string? BillNumber, int TableNumber, DateTime OpenedAt, DateTime? ClosedAt, decimal Total,
     SessionStatus Status, BillPaymentStatus PaymentStatus);
+
+// ---------- Sales reports ----------
+public record ReportSummary(int Orders, int ActiveOrders, int ItemsSold, decimal OrderValue, int CancelledOrders);
+public record OrderReportRow(int OrderId, DateTime CreatedAt, int TableNumber, string? CustomerName, string? CustomerPhone,
+    string? BillNumber, int SessionId, string Items, int Quantity, decimal Amount, string OrderStatus, string PaymentStatus, string? PaymentMethod);
+public record OrderReport(List<OrderReportRow> Rows, ReportSummary Summary, int Page, int PageSize);
+
+public record BillReportSummary(int Bills, decimal PaidTotal, decimal PendingTotal, decimal TaxCollected, decimal Discounts, int CancelledBills);
+public record BillReportRow(int SessionId, string? BillNumber, DateTime OpenedAt, DateTime? ClosedAt, int TableNumber,
+    string? CustomerName, string? CustomerPhone, int OrderCount, int ItemCount, decimal Subtotal, decimal Tax, decimal ServiceCharge,
+    decimal Discount, decimal Total, string PaymentStatus, string? PaymentMethod);
+public record BillReport(List<BillReportRow> Rows, BillReportSummary Summary, int Page, int PageSize);

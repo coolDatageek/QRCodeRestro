@@ -70,6 +70,7 @@ builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<OrderingService>();
 builder.Services.AddScoped<AnalyticsService>();
 builder.Services.AddScoped<OfferService>();
+builder.Services.AddScoped<ReportService>();
 builder.Services.AddSingleton<Realtime>();
 builder.Services.AddSingleton<IImageStorage, LocalImageStorage>();
 

@@ -20,6 +20,7 @@ const Customers = lazy(() => import('./admin/Customers'))
 const SalesDashboard = lazy(() => import('./admin/SalesDashboard'))
 const SettingsPage = lazy(() => import('./admin/SettingsPage'))
 const OffersManager = lazy(() => import('./admin/OffersManager'))
+const SalesReport = lazy(() => import('./admin/SalesReport'))
 
 export default function App() {
   return (
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="tables" element={<RequireRole roles={['Owner', 'Manager', 'Waiter']}><TablesBills /></RequireRole>} />
             <Route path="sales" element={<RequireRole roles={['Owner', 'Manager']}><SalesDashboard /></RequireRole>} />
             <Route path="menu" element={<MenuManager />} />
+            <Route path="report" element={<RequireRole roles={['Owner', 'Manager']}><SalesReport /></RequireRole>} />
             <Route path="offers" element={<RequireRole roles={['Owner', 'Manager']}><OffersManager /></RequireRole>} />
             <Route path="customers" element={<RequireRole roles={['Owner', 'Manager']}><Customers /></RequireRole>} />
             <Route path="qr" element={<RequireRole roles={['Owner', 'Manager']}><TablesQr /></RequireRole>} />
