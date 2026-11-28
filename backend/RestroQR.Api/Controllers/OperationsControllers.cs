@@ -1,0 +1,131 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using RestroQR.Api.Data;
+using RestroQR.Api.Domain;
+using RestroQR.Api.Dtos;
+using RestroQR.Api.Services;
+
+namespace RestroQR.Api.Controllers;
+
+[ApiController]
+[Route("api/admin/orders")]
+[Authorize(Roles = Roles.AllStaff)]
+public class OrdersController(OrderingService ordering) : ControllerBase
+{
+    /// <summary>active=true: everything not yet served. Otherwise the last N hours.</summary>
+    [HttpGet]
+    public Task<List<OrderDto>> List([FromQuery] bool active = true, [FromQuery] int hours = 12, CancellationToken ct = default) =>
+        ordering.GetOrdersAsync(active, active ? null : DateTime.UtcNow.AddHours(-Math.Clamp(hours, 1, 72)), ct);
+
+    [HttpPatch("{id:int}/status")]
+    public Task<OrderDto> UpdateStatus(int id, UpdateOrderStatusRequest req, CancellationToken ct) =>
+        ordering.UpdateOrderStatusAsync(id, req.Status, ct);
+}
+
+[ApiController]
+[Route("api/admin/bills")]
+[Authorize(Roles = Roles.FloorStaff)]
+public class BillsController(AppDbContext db, OrderingService ordering) : ControllerBase
+{
+    /// <summary>Every table with its live status and running bill.</summary>
+    [HttpGet("tables")]
+    public Task<List<TableStatusDto>> Tables(CancellationToken ct) => ordering.GetTableStatusesAsync(ct);
+
+    [HttpGet("{sessionId:int}")]
+    public Task<BillDto> Get(int sessionId, CancellationToken ct) => ordering.GetBillAsync(sessionId, ct);
+
+    [HttpPost("{sessionId:int}/close")]
+    public Task<BillDto> Close(int sessionId, CloseBillRequest req, CancellationToken ct) => ordering.CloseBillAsync(sessionId, req, ct);
+
+    /// <summary>Recently closed bills (for reprints).</summary>
+    [HttpGet("history")]
+    public async Task<PagedResult<CustomerVisit>> History([FromQuery] int page = 1, [FromQuery] int pageSize = 30, CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var q = db.Sessions.AsNoTracking().Where(s => s.Status == SessionStatus.Closed);
+        var total = await q.CountAsync(ct);
+        var items = await q.OrderByDescending(s => s.ClosedAt).Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(s => new CustomerVisit(s.Id, s.BillNumber, s.Table!.Number, s.OpenedAt, s.ClosedAt, s.Total, s.Status))
+            .ToListAsync(ct);
+        return new PagedResult<CustomerVisit>(items, total, page, pageSize);
+    }
+}
+
+[ApiController]
+[Route("api/admin/customers")]
+[Authorize(Roles = Roles.Management)]
+public class CustomersController(AppDbContext db) : ControllerBase
+{
+    [HttpGet]
+    public async Task<PagedResult<CustomerListItem>> List(
+        [FromQuery] string? search, [FromQuery] string sort = "spent", [FromQuery] int page = 1, [FromQuery] int pageSize = 25,
+        CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var q = db.Customers.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLower();
+            q = q.Where(c => c.Name.ToLower().Contains(s) || c.Phone.Contains(s));
+        }
+        q = sort switch
+        {
+            "visits" => q.OrderByDescending(c => c.VisitCount).ThenByDescending(c => c.TotalSpent),
+            "recent" => q.OrderByDescending(c => c.LastVisitAt ?? c.CreatedAt),
+            "new" => q.OrderByDescending(c => c.CreatedAt),
+            "name" => q.OrderBy(c => c.Name),
+            _ => q.OrderByDescending(c => c.TotalSpent),
+        };
+        var total = await q.CountAsync(ct);
+        var items = await q.Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(c => new CustomerListItem(c.Id, c.Name, c.Phone, c.VisitCount, c.TotalSpent, c.CreatedAt, c.LastVisitAt))
+            .ToListAsync(ct);
+        return new PagedResult<CustomerListItem>(items, total, page, pageSize);
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<CustomerDetail> Get(int id, CancellationToken ct)
+    {
+        var c = await db.Customers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw AppException.NotFound("Customer");
+
+        var favourites = await db.OrderItems.AsNoTracking()
+            .Where(i => db.Orders.Any(o => o.Id == i.OrderId && o.CustomerId == id && o.Status != OrderStatus.Cancelled))
+            .GroupBy(i => new { i.MenuItemId, i.ItemName })
+            .Select(g => new FavouriteItem(g.Key.MenuItemId, g.Key.ItemName, g.Sum(x => x.Quantity), g.Sum(x => x.LineTotal)))
+            .OrderByDescending(f => f.Quantity).Take(10)
+            .ToListAsync(ct);
+
+        var visits = await db.Sessions.AsNoTracking().Where(s => s.CustomerId == id)
+            .OrderByDescending(s => s.OpenedAt).Take(50)
+            .Select(s => new CustomerVisit(s.Id, s.BillNumber, s.Table!.Number, s.OpenedAt, s.ClosedAt, s.Total, s.Status))
+            .ToListAsync(ct);
+
+        var item = new CustomerListItem(c.Id, c.Name, c.Phone, c.VisitCount, c.TotalSpent, c.CreatedAt, c.LastVisitAt);
+        return new CustomerDetail(item, c.VisitCount == 0 ? 0 : OrderingService.Money(c.TotalSpent / c.VisitCount), favourites, visits);
+    }
+}
+
+[ApiController]
+[Route("api/admin/analytics")]
+[Authorize(Roles = Roles.Management)]
+public class AnalyticsController(AnalyticsService analytics, AppDbContext db) : ControllerBase
+{
+    /// <summary>Full sales dashboard for a date range (restaurant local dates, inclusive). Defaults to last 30 days.</summary>
+    [HttpGet("sales")]
+    public async Task<SalesReport> Sales([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct)
+    {
+        var settings = await db.GetSettingsAsync(ct);
+        var today = TimeHelper.Today(settings.TimeZone);
+        var end = to ?? today;
+        var start = from ?? end.AddDays(-29);
+        if (end.DayNumber - start.DayNumber > 731) throw AppException.BadRequest("Please choose a range of 2 years or less.");
+        return await analytics.GetSalesReportAsync(start, end, ct);
+    }
+
+    [HttpGet("live")]
+    [Authorize(Roles = Roles.FloorStaff)]
+    public Task<LiveSnapshot> Live(CancellationToken ct) => analytics.GetLiveSnapshotAsync(ct);
+}

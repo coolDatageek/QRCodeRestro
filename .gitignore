@@ -1,0 +1,20 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+# Uploaded menu photos (user content)
+backend/RestroQR.Api/wwwroot/uploads/*
+!backend/RestroQR.Api/wwwroot/uploads/.gitkeep
+# Built frontend copied into the API
+backend/RestroQR.Api/wwwroot/assets/
+backend/RestroQR.Api/wwwroot/index.html
+backend/RestroQR.Api/wwwroot/favicon.svg
+backend/RestroQR.Api/wwwroot/manifest.webmanifest
+# Node
+node_modules/
+frontend/dist/
+# OS / secrets
+.DS_Store
+.env
+*.local
