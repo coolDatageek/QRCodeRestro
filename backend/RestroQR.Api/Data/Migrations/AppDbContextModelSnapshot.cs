@@ -198,6 +198,89 @@ namespace RestroQR.Api.Data.Migrations
                     b.ToTable("MenuItemVariants");
                 });
 
+            modelBuilder.Entity("RestroQR.Api.Domain.Offer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Badge")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ImageUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal?>("Price")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Offers");
+                });
+
+            modelBuilder.Entity("RestroQR.Api.Domain.OfferItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("MenuItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("OfferId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("VariantId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MenuItemId");
+
+                    b.HasIndex("OfferId");
+
+                    b.ToTable("OfferItems");
+                });
+
             modelBuilder.Entity("RestroQR.Api.Domain.Order", b =>
                 {
                     b.Property<int>("Id")
@@ -266,12 +349,15 @@ namespace RestroQR.Api.Data.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
-                    b.Property<int>("MenuItemId")
+                    b.Property<int?>("MenuItemId")
                         .HasColumnType("integer");
 
                     b.Property<string>("Note")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("OfferId")
+                        .HasColumnType("integer");
 
                     b.Property<int>("OrderId")
                         .HasColumnType("integer");
@@ -290,6 +376,8 @@ namespace RestroQR.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("MenuItemId");
+
+                    b.HasIndex("OfferId");
 
                     b.HasIndex("OrderId");
 
@@ -354,6 +442,10 @@ namespace RestroQR.Api.Data.Migrations
                     b.Property<string>("BillFooter")
                         .HasColumnType("text");
 
+                    b.Property<string>("CoverImageUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("CurrencySymbol")
                         .IsRequired()
                         .HasMaxLength(5)
@@ -366,7 +458,8 @@ namespace RestroQR.Api.Data.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<string>("LogoUrl")
-                        .HasColumnType("text");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -467,9 +560,19 @@ namespace RestroQR.Api.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("PaymentStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<decimal>("ServiceCharge")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("ShareToken")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -497,6 +600,11 @@ namespace RestroQR.Api.Data.Migrations
 
                     b.HasIndex("CustomerId");
 
+                    b.HasIndex("PaymentStatus");
+
+                    b.HasIndex("ShareToken")
+                        .IsUnique();
+
                     b.HasIndex("TableId")
                         .IsUnique()
                         .HasDatabaseName("IX_Sessions_OneActivePerTable")
@@ -523,6 +631,23 @@ namespace RestroQR.Api.Data.Migrations
                         .HasForeignKey("MenuItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("RestroQR.Api.Domain.OfferItem", b =>
+                {
+                    b.HasOne("RestroQR.Api.Domain.MenuItem", "MenuItem")
+                        .WithMany()
+                        .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RestroQR.Api.Domain.Offer", null)
+                        .WithMany("Items")
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MenuItem");
                 });
 
             modelBuilder.Entity("RestroQR.Api.Domain.Order", b =>
@@ -556,8 +681,12 @@ namespace RestroQR.Api.Data.Migrations
                     b.HasOne("RestroQR.Api.Domain.MenuItem", "MenuItem")
                         .WithMany()
                         .HasForeignKey("MenuItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RestroQR.Api.Domain.Offer", null)
+                        .WithMany()
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("RestroQR.Api.Domain.Order", null)
                         .WithMany("Items")
@@ -603,6 +732,11 @@ namespace RestroQR.Api.Data.Migrations
             modelBuilder.Entity("RestroQR.Api.Domain.MenuItem", b =>
                 {
                     b.Navigation("Variants");
+                });
+
+            modelBuilder.Entity("RestroQR.Api.Domain.Offer", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("RestroQR.Api.Domain.Order", b =>

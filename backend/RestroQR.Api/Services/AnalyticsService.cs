@@ -30,11 +30,17 @@ public class AnalyticsService(AppDbContext db)
             .ToListAsync(ct);
         var lines = await db.OrderItems.AsNoTracking()
             .Where(i => db.Orders.Any(o => o.Id == i.OrderId && o.CreatedAt >= startUtc && o.CreatedAt < endUtc && o.Status != OrderStatus.Cancelled))
-            .Select(i => new { i.MenuItemId, i.OrderId, i.Quantity, i.LineTotal, Name = i.MenuItem!.Name, Category = i.MenuItem.Category!.Name })
+            .Select(i => new
+            {
+                // Combos have no dish: group them by a negative offer id under a "Combos" category.
+                MenuItemId = i.MenuItemId ?? -(i.OfferId ?? 0), i.OrderId, i.Quantity, i.LineTotal,
+                Name = i.MenuItem != null ? i.MenuItem.Name : i.ItemName,
+                Category = i.MenuItem != null ? i.MenuItem.Category!.Name : "Combos",
+            })
             .ToListAsync(ct);
 
         var kpis = await BuildKpisAsync(bills, orders.Count(o => o.Status != OrderStatus.Cancelled),
-            orders.Count(o => o.Status == OrderStatus.Cancelled), lines.Sum(l => l.Quantity), startUtc, ct);
+            orders.Count(o => o.Status == OrderStatus.Cancelled), lines.Sum(l => l.Quantity), startUtc, endUtc, ct);
 
         // Previous period of the same length, for "vs previous" comparisons.
         var days = to.DayNumber - from.DayNumber + 1;
@@ -47,7 +53,7 @@ public class AnalyticsService(AppDbContext db)
             .SumAsync(i => (int?)i.Quantity, ct) ?? 0;
         var prevKpis = await BuildKpisAsync(prevBills,
             prevOrders.Where(x => !x.Cancelled).Sum(x => x.Count), prevOrders.Where(x => x.Cancelled).Sum(x => x.Count),
-            prevItems, prevStart, ct);
+            prevItems, prevStart, startUtc, ct);
 
         // ---- Revenue trend (auto granularity) ----
         var granularity = days <= 31 ? "day" : days <= 183 ? "week" : "month";
@@ -141,7 +147,7 @@ public class AnalyticsService(AppDbContext db)
         var startUtc = TimeHelper.LocalDateStartUtc(TimeHelper.Today(settings.TimeZone), settings.TimeZone);
 
         var todayBills = await db.Sessions.AsNoTracking()
-            .Where(s => s.Status == SessionStatus.Closed && s.ClosedAt >= startUtc)
+            .Where(s => s.Status == SessionStatus.Closed && s.PaymentStatus == BillPaymentStatus.Paid && s.ClosedAt >= startUtc)
             .GroupBy(_ => 1).Select(g => new { Sum = g.Sum(s => s.Total), Count = g.Count() }).FirstOrDefaultAsync(ct);
         var todayOrders = await db.Orders.CountAsync(o => o.CreatedAt >= startUtc && o.Status != OrderStatus.Cancelled, ct);
         var statusCounts = await db.Orders.AsNoTracking()
@@ -163,19 +169,24 @@ public class AnalyticsService(AppDbContext db)
 
     private Task<List<BillRow>> LoadBillsAsync(DateTime startUtc, DateTime endUtc, CancellationToken ct) =>
         db.Sessions.AsNoTracking()
-            .Where(s => s.Status == SessionStatus.Closed && s.ClosedAt >= startUtc && s.ClosedAt < endUtc && s.Total > 0)
+            .Where(s => s.Status == SessionStatus.Closed && s.PaymentStatus == BillPaymentStatus.Paid
+                        && s.ClosedAt >= startUtc && s.ClosedAt < endUtc && s.Total > 0)
             .Select(s => new BillRow(s.Id, s.Table!.Number, s.CustomerId, s.ClosedAt!.Value, s.Subtotal, s.TaxAmount,
                 s.ServiceCharge, s.Discount, s.Total, s.PaymentMethod))
             .ToListAsync(ct);
 
     private async Task<SalesKpis> BuildKpisAsync(List<BillRow> bills, int orders, int cancelled, int itemsSold,
-        DateTime periodStartUtc, CancellationToken ct)
+        DateTime periodStartUtc, DateTime periodEndUtc, CancellationToken ct)
     {
+        var pending = await db.Sessions.AsNoTracking()
+            .Where(s => s.Status == SessionStatus.Closed && s.PaymentStatus == BillPaymentStatus.Pending
+                        && s.ClosedAt >= periodStartUtc && s.ClosedAt < periodEndUtc && s.Total > 0)
+            .GroupBy(_ => 1).Select(g => new { Sum = g.Sum(s => s.Total), Count = g.Count() }).FirstOrDefaultAsync(ct);
         var customerIds = bills.Where(b => b.CustomerId != null).Select(b => b.CustomerId!.Value).Distinct().ToList();
         // A customer is "new" in this period if they had no paid bill before it started.
         var returning = await db.Sessions.AsNoTracking()
             .Where(s => s.CustomerId != null && customerIds.Contains(s.CustomerId.Value)
-                        && s.Status == SessionStatus.Closed && s.Total > 0 && s.ClosedAt < periodStartUtc)
+                        && s.Status == SessionStatus.Closed && s.PaymentStatus == BillPaymentStatus.Paid && s.Total > 0 && s.ClosedAt < periodStartUtc)
             .Select(s => s.CustomerId!.Value).Distinct().CountAsync(ct);
 
         var net = bills.Sum(b => b.Total);
@@ -192,6 +203,8 @@ public class AnalyticsService(AppDbContext db)
             UniqueCustomers: customerIds.Count,
             NewCustomers: customerIds.Count - returning,
             ReturningCustomers: returning,
-            CancelledOrders: cancelled);
+            CancelledOrders: cancelled,
+            PendingAmount: pending?.Sum ?? 0,
+            PendingBills: pending?.Count ?? 0);
     }
 }

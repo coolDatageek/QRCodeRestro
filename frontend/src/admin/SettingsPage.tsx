@@ -32,24 +32,33 @@ function RestaurantSettings({ readOnly }: { readOnly: boolean }) {
       toast.success('Settings saved')
     } catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
   }
-  async function upload(file?: File) {
+  async function upload(file?: File, field: 'logoUrl' | 'coverImageUrl' = 'logoUrl') {
     if (!file) return
-    try { set('logoUrl', (await api.upload(file)).url) } catch (e) { toast.error(errMsg(e)) }
+    try { set(field, (await api.upload(file)).url) } catch (e) { toast.error(errMsg(e)) }
   }
 
   return (
     <Card>
       <form onSubmit={save} className="space-y-4">
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-stone-50 p-4">
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.03] p-4">
           <div>
             <div className="font-semibold">Accepting orders</div>
-            <div className="text-sm text-stone-500">Turn off to stop new QR orders (e.g. kitchen closed).</div>
+            <div className="text-sm text-zinc-400">Turn off to stop new QR orders (e.g. kitchen closed).</div>
           </div>
           <Toggle checked={f.isOrderingOpen} disabled={readOnly} onChange={v => set('isOrderingOpen', v)} label="Accepting orders" />
         </div>
         <fieldset disabled={readOnly} className="space-y-4">
+          <div>
+            <span className="mb-1.5 block text-sm font-medium text-zinc-300">Cover photo <span className="font-normal text-zinc-500">(banner at the top of the customer menu)</span></span>
+            <label className="group relative flex h-36 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.03]">
+              {f.coverImageUrl
+                ? <><img src={f.coverImageUrl} alt="Cover" className="absolute inset-0 size-full object-cover" /><span className="glass-strong relative rounded-xl px-3 py-1.5 text-sm font-semibold opacity-0 transition group-hover:opacity-100">Change photo</span></>
+                : <span className="flex items-center gap-2 text-sm text-zinc-400"><ImagePlus className="size-5" /> Upload a wide photo of your food or restaurant</span>}
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={e => upload(e.target.files?.[0], 'coverImageUrl')} />
+            </label>
+          </div>
           <div className="flex items-center gap-4">
-            <label className="flex size-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl bg-stone-100 text-stone-400 ring-1 ring-stone-200">
+            <label className="flex size-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl bg-white/[0.06] text-zinc-500 ring-1 ring-white/10">
               {f.logoUrl ? <img src={f.logoUrl} alt="Logo" className="size-full object-cover" /> : <ImagePlus className="size-6" />}
               <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={e => upload(e.target.files?.[0])} />
             </label>
@@ -100,16 +109,16 @@ function StaffSection() {
         <h2 className="font-semibold">Staff accounts</h2>
         <Button size="sm" onClick={() => setEditing('new')}><Plus className="size-4" /> Add staff</Button>
       </div>
-      <ul className="divide-y divide-stone-100">
+      <ul className="divide-y divide-white/[0.06]">
         {list.map(s => (
           <li key={s.id} className="flex items-center gap-3 py-2.5">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 font-medium">{s.name} {!s.isActive && <Badge className="bg-stone-100 text-stone-600 ring-stone-200">Disabled</Badge>}</div>
-              <div className="truncate text-sm text-stone-500">{s.email}</div>
+              <div className="flex items-center gap-2 font-medium">{s.name} {!s.isActive && <Badge className="bg-white/[0.06] text-zinc-400 ring-white/10">Disabled</Badge>}</div>
+              <div className="truncate text-sm text-zinc-400">{s.email}</div>
             </div>
-            <Badge className="bg-brand-50 text-brand-800 ring-brand-200">{s.role}</Badge>
-            <button onClick={() => setEditing(s)} className="rounded-lg p-2 text-stone-500 hover:bg-stone-100" aria-label={`Edit ${s.name}`}><Pencil className="size-4" /></button>
-            {s.id !== user.id && <button onClick={() => remove(s)} className="rounded-lg p-2 text-stone-500 hover:bg-red-50 hover:text-red-600" aria-label={`Delete ${s.name}`}><Trash2 className="size-4" /></button>}
+            <Badge className="bg-brand-50 text-violet-200 ring-brand-200">{s.role}</Badge>
+            <button onClick={() => setEditing(s)} className="rounded-lg p-2 text-zinc-400 hover:bg-white/[0.06]" aria-label={`Edit ${s.name}`}><Pencil className="size-4" /></button>
+            {s.id !== user.id && <button onClick={() => remove(s)} className="rounded-lg p-2 text-zinc-400 hover:bg-rose-500/10 hover:text-rose-400" aria-label={`Delete ${s.name}`}><Trash2 className="size-4" /></button>}
           </li>
         ))}
       </ul>

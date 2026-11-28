@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import type { HubConnection } from '@microsoft/signalr'
-import { BarChart3, BookOpen, ChefHat, LayoutGrid, LogOut, Menu as MenuIcon, QrCode, Settings, Users, Volume2, VolumeX, Wifi, WifiOff, X, Bell } from 'lucide-react'
+import { BarChart3, BookOpen, ChefHat, Gift, LayoutGrid, LogOut, Menu as MenuIcon, QrCode, Settings, Users, Volume2, VolumeX, WifiOff, X, Bell } from 'lucide-react'
 import { api, createHub, staffAuth } from '../lib/api'
 import type { Order, Settings as SettingsT, Staff, StaffRole } from '../lib/types'
 import { beep, setCurrency } from '../lib/format'
 import { Button, cx, errMsg, Field, Input, Spinner, toast } from '../components/ui'
+import { ThemeToggle } from '../components/ThemeToggle'
 
 /* ---------------- Auth ---------------- */
 
@@ -53,18 +54,19 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-brand-50 via-stone-50 to-stone-100 p-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-3xl bg-white p-7 shadow-xl ring-1 ring-stone-200">
+    <div className="aurora flex min-h-dvh items-center justify-center p-4">
+      <ThemeToggle className="fixed right-4 top-4" />
+      <form onSubmit={submit} className="glass-strong w-full max-w-sm space-y-5 rounded-3xl p-7 shadow-2xl shadow-black/60 animate-fadeup">
         <div className="flex items-center gap-3">
-          <div className="flex size-11 items-center justify-center rounded-xl bg-brand-700 text-white"><ChefHat className="size-6" /></div>
+          <div className="bg-accent glow flex size-12 items-center justify-center rounded-2xl text-onaccent"><ChefHat className="size-6" /></div>
           <div>
-            <h1 className="text-xl font-bold">Restaurant dashboard</h1>
-            <p className="text-sm text-stone-500">Sign in to manage orders</p>
+            <h1 className="text-xl font-bold text-white">Restaurant dashboard</h1>
+            <p className="text-sm text-zinc-400">Sign in to manage orders</p>
           </div>
         </div>
         <Field label="Email"><Input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></Field>
         <Field label="Password"><Input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></Field>
-        {err && <p className="text-sm text-red-600">{err}</p>}
+        {err && <p className="text-sm text-rose-400">{err}</p>}
         <Button type="submit" size="lg" className="w-full" loading={busy}>Sign in</Button>
       </form>
     </div>
@@ -77,6 +79,7 @@ const nav: { to: string; label: string; icon: ReactNode; roles: StaffRole[] }[] 
   { to: '/admin', label: 'Live orders', icon: <ChefHat className="size-5" />, roles: ['Owner', 'Manager', 'Waiter', 'Kitchen'] },
   { to: '/admin/tables', label: 'Tables & bills', icon: <LayoutGrid className="size-5" />, roles: ['Owner', 'Manager', 'Waiter'] },
   { to: '/admin/sales', label: 'Sales dashboard', icon: <BarChart3 className="size-5" />, roles: ['Owner', 'Manager'] },
+  { to: '/admin/offers', label: 'Combos & deals', icon: <Gift className="size-5" />, roles: ['Owner', 'Manager'] },
   { to: '/admin/menu', label: 'Menu', icon: <BookOpen className="size-5" />, roles: ['Owner', 'Manager', 'Waiter', 'Kitchen'] },
   { to: '/admin/customers', label: 'Customers', icon: <Users className="size-5" />, roles: ['Owner', 'Manager'] },
   { to: '/admin/qr', label: 'Tables & QR codes', icon: <QrCode className="size-5" />, roles: ['Owner', 'Manager'] },
@@ -163,25 +166,25 @@ export function AdminLayout() {
     <nav className="flex h-full flex-col gap-1 p-3">
       <div className="mb-3 flex items-center gap-3 px-2 py-2">
         {settings.logoUrl
-          ? <img src={settings.logoUrl} alt="" className="size-9 rounded-lg object-cover" />
-          : <div className="flex size-9 items-center justify-center rounded-lg bg-brand-700 text-white"><ChefHat className="size-5" /></div>}
+          ? <img src={settings.logoUrl} alt="" className="size-10 rounded-xl object-cover ring-1 ring-white/15" />
+          : <div className="bg-accent glow flex size-10 items-center justify-center rounded-xl text-onaccent"><ChefHat className="size-5" /></div>}
         <div className="min-w-0">
-          <div className="truncate font-bold">{settings.name}</div>
-          <div className="truncate text-xs text-stone-500">{user.name} · {user.role}</div>
+          <div className="truncate font-display font-bold text-white">{settings.name}</div>
+          <div className="truncate text-xs text-zinc-400">{user.name} · {user.role}</div>
         </div>
       </div>
       {allowed.map(n => (
         <NavLink key={n.to} to={n.to} end
           className={({ isActive }) => cx('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
-            isActive ? 'bg-brand-50 text-brand-800' : 'text-stone-700 hover:bg-stone-100')}>
+            isActive ? 'bg-gradient-to-r from-violet-500/25 to-fuchsia-500/10 text-white ring-1 ring-violet-400/30 shadow-[0_0_20px_-6px_rgb(168_85_247/0.6)]' : 'text-zinc-400 hover:bg-white/5 hover:text-white')}>
           {n.icon}{n.label}
         </NavLink>
       ))}
-      <div className="mt-auto space-y-1 border-t border-stone-200 pt-3">
-        <button onClick={toggleSound} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-100">
+      <div className="mt-auto space-y-1 border-t border-white/10 pt-3">
+        <button onClick={toggleSound} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-300 hover:bg-white/[0.06]">
           {sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />} Order sound {sound ? 'on' : 'off'}
         </button>
-        <button onClick={logout} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-100">
+        <button onClick={logout} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-300 hover:bg-white/[0.06]">
           <LogOut className="size-5" /> Sign out
         </button>
       </div>
@@ -191,25 +194,26 @@ export function AdminLayout() {
   return (
     <Ctx.Provider value={{ user, settings, reloadSettings, logout, can }}>
       <Live.Provider value={{ on, connected }}>
-        <div className="min-h-dvh bg-stone-50 lg:pl-64">
-          <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-stone-200 bg-white lg:block">{sidebar}</aside>
+        <div className="aurora min-h-dvh lg:pl-64">
+          <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-white/[0.06] bg-panel/80 backdrop-blur-xl lg:block">{sidebar}</aside>
 
           {menuOpen && (
             <div className="fixed inset-0 z-50 lg:hidden">
-              <div className="absolute inset-0 bg-stone-900/40" onClick={() => setMenuOpen(false)} />
-              <aside className="absolute inset-y-0 left-0 w-72 bg-white shadow-xl animate-pop">
-                <button className="absolute right-3 top-4 p-1.5 text-stone-500" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X className="size-5" /></button>
+              <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMenuOpen(false)} />
+              <aside className="absolute inset-y-0 left-0 w-72 border-r border-white/10 bg-panel shadow-2xl animate-pop">
+                <button className="absolute right-3 top-4 p-1.5 text-zinc-400" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X className="size-5" /></button>
                 {sidebar}
               </aside>
             </div>
           )}
 
-          <header className="no-print sticky top-0 z-30 flex items-center gap-3 border-b border-stone-200 bg-white/90 px-4 py-3 backdrop-blur lg:px-8">
-            <button className="-ml-1 rounded-lg p-1.5 text-stone-700 hover:bg-stone-100 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Open menu"><MenuIcon className="size-6" /></button>
-            <div className="font-semibold lg:hidden">{current?.label}</div>
+          <header className="no-print sticky top-0 z-30 flex items-center gap-3 border-b border-white/[0.06] bg-ink/70 px-4 py-3 backdrop-blur-xl lg:px-8">
+            <button className="-ml-1 rounded-lg p-1.5 text-zinc-300 hover:bg-white/[0.06] lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Open menu"><MenuIcon className="size-6" /></button>
+            <div className="font-display font-semibold text-white lg:hidden">{current?.label}</div>
             <div className="ml-auto flex items-center gap-2">
-              <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', connected ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700')}>
-                {connected ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />}{connected ? 'Live' : 'Reconnecting…'}
+              <ThemeToggle className="size-9" />
+              <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', connected ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300')}>
+                {connected ? <span className="size-2 rounded-full bg-emerald-400 pulse-ring" /> : <WifiOff className="size-3.5" />}{connected ? 'Live' : 'Reconnecting…'}
               </span>
             </div>
           </header>
@@ -217,9 +221,9 @@ export function AdminLayout() {
           {alerts.length > 0 && (
             <div className="no-print space-y-2 px-4 pt-4 lg:px-8">
               {alerts.map(a => (
-                <div key={a.id} className="flex items-center gap-3 rounded-xl bg-amber-100 px-4 py-3 text-sm font-semibold text-amber-900 ring-1 ring-amber-200 animate-pop">
+                <div key={a.id} className="flex items-center gap-3 rounded-xl bg-amber-400/15 px-4 py-3 text-sm font-semibold text-amber-200 ring-1 ring-amber-400/30 animate-pop">
                   <Bell className="size-4 shrink-0" /> <span className="flex-1">{a.text}</span>
-                  <button onClick={() => setAlerts(x => x.filter(i => i.id !== a.id))} className="rounded-lg px-2 py-1 hover:bg-amber-200">Done</button>
+                  <button onClick={() => setAlerts(x => x.filter(i => i.id !== a.id))} className="rounded-lg px-2 py-1 hover:bg-amber-400/25">Done</button>
                 </div>
               ))}
             </div>

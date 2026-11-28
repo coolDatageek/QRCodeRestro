@@ -155,20 +155,7 @@ public class MenuItemsController(AppDbContext db, Realtime realtime) : Controlle
 [Authorize(Roles = Roles.AllStaff)]
 public class TablesController(AppDbContext db, IOptions<AppOptions> app) : ControllerBase
 {
-    /// <summary>
-    /// Customer-site URL printed in QR codes. When App:PublicBaseUrl is empty (development), use the address
-    /// the dashboard was opened from, so opening it via the Mac's Wi-Fi IP gives QR codes a phone can scan.
-    /// </summary>
-    private string BaseUrl
-    {
-        get
-        {
-            if (!string.IsNullOrWhiteSpace(app.Value.PublicBaseUrl)) return app.Value.PublicBaseUrl;
-            var host = Request.Headers["X-Forwarded-Host"].FirstOrDefault() ?? Request.Host.Value;
-            var scheme = Request.Headers["X-Forwarded-Proto"].FirstOrDefault() ?? Request.Scheme;
-            return $"{scheme}://{host}";
-        }
-    }
+    private string BaseUrl => PublicUrls.BaseUrl(Request, app.Value);
 
     [HttpGet]
     public async Task<List<TableDto>> List(CancellationToken ct) =>

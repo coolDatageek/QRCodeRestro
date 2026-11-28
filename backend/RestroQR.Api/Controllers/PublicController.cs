@@ -13,7 +13,8 @@ namespace RestroQR.Api.Controllers;
 [ApiController]
 [Route("api/public")]
 [EnableRateLimiting("public")]
-public class PublicController(AppDbContext db, OrderingService ordering, TokenService tokens) : ControllerBase
+public class PublicController(AppDbContext db, OrderingService ordering, TokenService tokens, OfferService offers,
+    Microsoft.Extensions.Options.IOptions<AppOptions> app) : ControllerBase
 {
     [HttpGet("tables/{token}/menu")]
     public async Task<PublicMenuResponse> Menu(string token, CancellationToken ct)
@@ -34,7 +35,25 @@ public class PublicController(AppDbContext db, OrderingService ordering, TokenSe
             .Select(c => new PublicMenuCategory(c.Id, c.Name, c.Items.Select(i => { i.Category = c; return i.ToDto(); }).ToList()))
             .ToList();
 
-        return new PublicMenuResponse(new PublicTableDto(table.Id, table.Number, table.Label), settings.ToPublicDto(), categories);
+        return new PublicMenuResponse(new PublicTableDto(table.Id, table.Number, table.Label), settings.ToPublicDto(), categories,
+            await offers.ListAsync(forCustomers: true, ct));
+    }
+
+    /// <summary>Demo landing page data: restaurant name and a few table QR codes. 404 unless App:DemoMode is on.</summary>
+    [HttpGet("demo")]
+    public async Task<IActionResult> Demo(CancellationToken ct)
+    {
+        if (!app.Value.DemoMode) return NotFound();
+        var settings = await db.GetSettingsAsync(ct);
+        var baseUrl = PublicUrls.BaseUrl(Request, app.Value);
+        var tables = await db.Tables.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.Number).Take(3).ToListAsync(ct);
+        return Ok(new
+        {
+            restaurant = settings.Name,
+            tagline = settings.Tagline,
+            coverImageUrl = settings.CoverImageUrl,
+            tables = tables.Select(t => new { t.Id, t.Number, t.QrToken, qrUrl = Mappers.QrUrl(t, baseUrl) }),
+        });
     }
 
     /// <summary>Customer enters name + mobile. Returns a token used for placing orders.</summary>
@@ -67,6 +86,26 @@ public class PublicController(AppDbContext db, OrderingService ordering, TokenSe
         var bill = await ordering.GetCurrentTableBillAsync(token, ct);
         return bill is null ? NoContent() : bill;
     }
+
+    /// <summary>The printable invoice behind a bill link. Anyone with the link can open it (the code is unguessable).</summary>
+    [HttpGet("bills/{shareToken}")]
+    public Task<InvoiceDto> Invoice(string shareToken, CancellationToken ct) => ordering.GetInvoiceAsync(shareToken, ct);
+
+    /// <summary>The bill as a PDF file (same secret link code as the invoice page).</summary>
+    [HttpGet("bills/{shareToken}/pdf")]
+    public async Task<IActionResult> InvoicePdfFile(string shareToken, [FromQuery] bool download = false, CancellationToken ct = default)
+    {
+        var inv = await ordering.GetInvoiceAsync(shareToken, ct);
+        var pdf = Services.InvoicePdf.Generate(inv);
+        var name = $"{(inv.BillNumber ?? "running-bill")}-{inv.Restaurant.Name}".Replace(' ', '-') + ".pdf";
+        // inline = opens in the browser's PDF viewer; download=true saves the file.
+        return download ? File(pdf, "application/pdf", name) : File(pdf, "application/pdf");
+    }
+
+    /// <summary>The signed-in customer's bills across all visits.</summary>
+    [HttpGet("my-bills")]
+    [Authorize(Roles = Roles.Customer)]
+    public Task<List<MyBillItem>> MyBills(CancellationToken ct) => ordering.GetCustomerBillsAsync(User.UserId(), ct);
 
     [HttpPost("bill-request")]
     [Authorize(Roles = Roles.Customer)]

@@ -37,20 +37,20 @@ export default function SalesDashboard() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Sales dashboard" subtitle="Money figures are from paid bills. Dish popularity is from all orders placed."
+      <PageHeader title="Sales dashboard" subtitle="Money figures are from bills marked Paid. Dish popularity is from all orders placed."
         actions={report && <Button variant="secondary" onClick={() => exportCsv(report)}><Download className="size-4" /> Export CSV</Button>} />
 
       {/* Filters: one row */}
       <div className="flex flex-wrap items-center gap-2">
         {presets.map(p => (
           <button key={p.key} onClick={() => pick(p.key)}
-            className={cx('rounded-full px-3.5 py-1.5 text-sm font-medium ring-1', preset === p.key ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white ring-stone-200 hover:bg-stone-50')}>
+            className={cx('rounded-full px-3.5 py-1.5 text-sm font-medium ring-1', preset === p.key ? 'bg-accent text-onaccent ring-transparent' : 'bg-white/[0.04] ring-white/10 hover:bg-white/[0.03]')}>
             {p.label}
           </button>
         ))}
         <div className="flex items-center gap-2 text-sm">
           <Input type="date" aria-label="From" value={from} max={to} className="!w-auto !py-1.5" onChange={e => { setPreset('custom'); setRange([e.target.value, to]) }} />
-          <span className="text-stone-400">to</span>
+          <span className="text-zinc-500">to</span>
           <Input type="date" aria-label="To" value={to} min={from} className="!w-auto !py-1.5" onChange={e => { setPreset('custom'); setRange([from, e.target.value]) }} />
         </div>
       </div>
@@ -61,6 +61,12 @@ export default function SalesDashboard() {
 
           <Card>
             <ChartTitle title="Revenue" sub={`per ${report.granularity} · paid bills`} />
+            {report.revenueTrend.length === 1 ? (
+              <div className="flex h-40 flex-col items-center justify-center text-center">
+                <div className="text-4xl font-bold tabular-nums text-white">{money(report.revenueTrend[0].revenue, 0)}</div>
+                <div className="mt-1 text-sm text-zinc-400">from {report.revenueTrend[0].bills} paid bill{report.revenueTrend[0].bills === 1 ? '' : 's'} on {report.revenueTrend[0].label} · pick a longer range to see the trend</div>
+              </div>
+            ) : (
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={report.revenueTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -73,12 +79,13 @@ export default function SalesDashboard() {
                   <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                   <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 12 }} minTickGap={24} />
                   <YAxis tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 12 }} tickFormatter={moneyShort} width={56} />
-                  <Tooltip cursor={{ stroke: '#a8a29e', strokeDasharray: '3 3' }} content={<Tip render={(p: { label: string; revenue: number; bills: number }) => <>
-                    <div className="font-semibold">{p.label}</div><div>{money(p.revenue, 0)}</div><div className="text-stone-500">{p.bills} bills</div></>} />} />
-                  <Area type="monotone" dataKey="revenue" stroke="var(--chart-1)" strokeWidth={2} fill="url(#rev)" activeDot={{ r: 5, strokeWidth: 2, stroke: '#fff' }} />
+                  <Tooltip cursor={{ stroke: '#71717a', strokeDasharray: '3 3' }} content={<Tip render={(p: { label: string; revenue: number; bills: number }) => <>
+                    <div className="font-semibold">{p.label}</div><div>{money(p.revenue, 0)}</div><div className="text-zinc-400">{p.bills} bills</div></>} />} />
+                  <Area type="monotone" dataKey="revenue" stroke="var(--chart-1)" strokeWidth={2} fill="url(#rev)" activeDot={{ r: 5, strokeWidth: 2, stroke: '#0f0d19' }} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
+            )}
           </Card>
 
           <div className="grid gap-5 lg:grid-cols-2">
@@ -105,8 +112,8 @@ export default function SalesDashboard() {
                     <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                     <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 12 }} />
                     <YAxis tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 12 }} allowDecimals={false} />
-                    <Tooltip cursor={{ fill: '#f5f5f4' }} content={<Tip render={(p: { day: string; orders: number; revenue: number }) => <>
-                      <div className="font-semibold">{p.day}</div><div>{num(p.orders)} orders</div><div className="text-stone-500">{money(p.revenue, 0)}</div></>} />} />
+                    <Tooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} content={<Tip render={(p: { day: string; orders: number; revenue: number }) => <>
+                      <div className="font-semibold">{p.day}</div><div>{num(p.orders)} orders</div><div className="text-zinc-400">{money(p.revenue, 0)}</div></>} />} />
                     <Bar dataKey="orders" fill="var(--chart-1)" radius={[4, 4, 0, 0]} maxBarSize={40} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -118,9 +125,9 @@ export default function SalesDashboard() {
             <Card>
               <ChartTitle title="Least ordered" sub="consider promoting or removing" />
               <ul className="space-y-1.5 text-sm">
-                {report.leastItems.map(i => <li key={i.menuItemId} className="flex justify-between gap-2"><span className="truncate">{i.name}</span><span className="shrink-0 text-stone-500">{num(i.quantity)} sold</span></li>)}
-                {report.neverOrdered.map(i => <li key={`n${i.menuItemId}`} className="flex justify-between gap-2"><span className="truncate">{i.name}</span><span className="shrink-0 font-medium text-red-600">never ordered</span></li>)}
-                {!report.leastItems.length && !report.neverOrdered.length && <li className="text-stone-500">Nothing to show.</li>}
+                {report.leastItems.map(i => <li key={i.menuItemId} className="flex justify-between gap-2"><span className="truncate">{i.name}</span><span className="shrink-0 text-zinc-400">{num(i.quantity)} sold</span></li>)}
+                {report.neverOrdered.map(i => <li key={`n${i.menuItemId}`} className="flex justify-between gap-2"><span className="truncate">{i.name}</span><span className="shrink-0 font-medium text-rose-400">never ordered</span></li>)}
+                {!report.leastItems.length && !report.neverOrdered.length && <li className="text-zinc-400">Nothing to show.</li>}
               </ul>
             </Card>
             <Card>
@@ -135,18 +142,18 @@ export default function SalesDashboard() {
 
           <Card>
             <ChartTitle title="Top customers" sub="in this period" />
-            {report.topCustomers.length === 0 ? <p className="text-sm text-stone-500">No repeat customers yet.</p> : (
+            {report.topCustomers.length === 0 ? <p className="text-sm text-zinc-400">No repeat customers yet.</p> : (
               <div className="-mx-4 overflow-x-auto sm:-mx-5">
                 <table className="w-full text-sm">
-                  <thead className="text-left text-xs uppercase tracking-wide text-stone-500">
+                  <thead className="text-left text-xs uppercase tracking-wide text-zinc-400">
                     <tr><th className="px-4 py-2 sm:px-5">#</th><th className="px-2 py-2">Customer</th><th className="hidden px-2 py-2 sm:table-cell">Mobile</th><th className="px-2 py-2 text-right">Visits</th><th className="px-4 py-2 text-right sm:px-5">Spent</th></tr>
                   </thead>
-                  <tbody className="divide-y divide-stone-100">
+                  <tbody className="divide-y divide-white/[0.06]">
                     {report.topCustomers.map((c, i) => (
                       <tr key={c.customerId}>
-                        <td className="px-4 py-2 text-stone-400 sm:px-5">{i + 1}</td>
+                        <td className="px-4 py-2 text-zinc-500 sm:px-5">{i + 1}</td>
                         <td className="px-2 py-2 font-medium">{c.name}</td>
-                        <td className="hidden px-2 py-2 text-stone-500 sm:table-cell">{c.phone}</td>
+                        <td className="hidden px-2 py-2 text-zinc-400 sm:table-cell">{c.phone}</td>
                         <td className="px-2 py-2 text-right tabular-nums">{c.visits}</td>
                         <td className="px-4 py-2 text-right font-semibold tabular-nums sm:px-5">{money(c.spent, 0)}</td>
                       </tr>
@@ -173,16 +180,16 @@ function KpiGrid({ k, prev }: { k: SalesKpis; prev?: SalesKpis | null }) {
     { label: 'Customers', value: num(k.uniqueCustomers), cur: k.uniqueCustomers, old: prev?.uniqueCustomers, sub: `${num(k.newCustomers)} new · ${num(k.returningCustomers)} returning` },
     { label: 'Discounts given', value: money(k.discounts, 0), cur: k.discounts, old: prev?.discounts, invert: true },
     { label: 'Cancelled orders', value: num(k.cancelledOrders), cur: k.cancelledOrders, old: prev?.cancelledOrders, invert: true },
-    { label: 'Service charge', value: money(k.serviceCharges, 0), cur: k.serviceCharges, old: prev?.serviceCharges },
+    { label: 'Pending payments', value: money(k.pendingAmount, 0), cur: k.pendingAmount, old: prev?.pendingAmount, sub: `${num(k.pendingBills)} unpaid bill${k.pendingBills === 1 ? '' : 's'} · not in net sales`, invert: true },
   ]
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
       {tiles.map(t => (
-        <div key={t.label} className="rounded-2xl bg-white p-4 ring-1 ring-stone-200">
-          <div className="text-xs font-medium text-stone-500">{t.label}</div>
+        <div key={t.label} className="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
+          <div className="text-xs font-medium text-zinc-400">{t.label}</div>
           <div className="mt-1 text-2xl font-bold tabular-nums tracking-tight">{t.value}</div>
           <Delta cur={t.cur} old={t.old} invert={t.invert} />
-          {t.sub && <div className="mt-0.5 text-xs text-stone-500">{t.sub}</div>}
+          {t.sub && <div className="mt-0.5 text-xs text-zinc-400">{t.sub}</div>}
         </div>
       ))}
     </div>
@@ -191,35 +198,35 @@ function KpiGrid({ k, prev }: { k: SalesKpis; prev?: SalesKpis | null }) {
 
 function Delta({ cur, old, invert }: { cur: number; old?: number; invert?: boolean }) {
   if (old === undefined) return null
-  if (old === 0) return <div className="mt-0.5 text-xs text-stone-400">{cur === 0 ? 'no change' : 'new vs previous period'}</div>
+  if (old === 0) return <div className="mt-0.5 text-xs text-zinc-500">{cur === 0 ? 'no change' : 'new vs previous period'}</div>
   const change = ((cur - old) / old) * 100
   const flat = Math.abs(change) < 0.5
   const good = invert ? change < 0 : change > 0
   const Icon = flat ? Minus : change > 0 ? ArrowUpRight : ArrowDownRight
   return (
-    <div className={cx('mt-0.5 inline-flex items-center gap-0.5 text-xs font-semibold', flat ? 'text-stone-500' : good ? 'text-emerald-700' : 'text-red-600')}>
-      <Icon className="size-3.5" aria-hidden />{flat ? 'same' : `${Math.abs(change).toFixed(0)}%`}<span className="font-normal text-stone-400">&nbsp;vs previous</span>
+    <div className={cx('mt-0.5 inline-flex items-center gap-0.5 text-xs font-semibold', flat ? 'text-zinc-400' : good ? 'text-emerald-300' : 'text-rose-400')}>
+      <Icon className="size-3.5" aria-hidden />{flat ? 'same' : `${Math.abs(change).toFixed(0)}%`}<span className="font-normal text-zinc-500">&nbsp;vs previous</span>
     </div>
   )
 }
 
 function ChartTitle({ title, sub }: { title: string; sub?: string }) {
-  return <div className="mb-3"><h2 className="font-semibold text-stone-900">{title}</h2>{sub && <p className="text-xs text-stone-500">{sub}</p>}</div>
+  return <div className="mb-3"><h2 className="font-semibold text-white">{title}</h2>{sub && <p className="text-xs text-zinc-400">{sub}</p>}</div>
 }
 
 /** Ranked horizontal bars as HTML: every bar carries its own text value, so nothing relies on color. */
 function BarList({ rows, empty }: { rows: { label: string; sub?: string; value: number; display: string; extra?: string }[]; empty: string }) {
   const max = Math.max(1, ...rows.map(r => r.value))
-  if (!rows.length) return <p className="text-sm text-stone-500">{empty}</p>
+  if (!rows.length) return <p className="text-sm text-zinc-400">{empty}</p>
   return (
     <ul className="space-y-2.5">
       {rows.map((r, i) => (
         <li key={r.label + i} title={`${r.label}: ${r.display}${r.extra ? ` (${r.extra})` : ''}`}>
           <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
-            <span className="min-w-0 truncate font-medium text-stone-800">{r.label}{r.sub && <span className="ml-1.5 text-xs font-normal text-stone-400">{r.sub}</span>}</span>
-            <span className="shrink-0 tabular-nums text-stone-800">{r.display}{r.extra && <span className="ml-2 text-xs text-stone-500">{r.extra}</span>}</span>
+            <span className="min-w-0 truncate font-medium text-zinc-100">{r.label}{r.sub && <span className="ml-1.5 text-xs font-normal text-zinc-500">{r.sub}</span>}</span>
+            <span className="shrink-0 tabular-nums text-zinc-100">{r.display}{r.extra && <span className="ml-2 text-xs text-zinc-400">{r.extra}</span>}</span>
           </div>
-          <div className="h-2 rounded-full bg-stone-100">
+          <div className="h-2 rounded-full bg-white/[0.06]">
             <div className="h-2 rounded-full" style={{ width: `${Math.max(2, (r.value / max) * 100)}%`, background: 'var(--chart-1)' }} />
           </div>
         </li>
@@ -238,15 +245,15 @@ function HourChart({ data }: { data: SalesReport['byHour'] }) {
   const peak = trimmed.reduce((a, b) => (b.orders > a.orders ? b : a), trimmed[0])
   return (
     <>
-      {peak?.orders > 0 && <p className="-mt-2 mb-2 text-sm text-stone-600">Peak: <b>{hourLabel(peak.hour)}–{hourLabel((peak.hour + 1) % 24)}</b> with {num(peak.orders)} orders</p>}
+      {peak?.orders > 0 && <p className="-mt-2 mb-2 text-sm text-zinc-400">Peak: <b>{hourLabel(peak.hour)}–{hourLabel((peak.hour + 1) % 24)}</b> with {num(peak.orders)} orders</p>}
       <div className="h-52">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={trimmed} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
             <XAxis dataKey="hour" tickFormatter={hourLabel} tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 11 }} interval="preserveStartEnd" />
             <YAxis tickLine={false} axisLine={false} tick={{ fill: 'var(--chart-text)', fontSize: 12 }} allowDecimals={false} />
-            <Tooltip cursor={{ fill: '#f5f5f4' }} content={<Tip render={(p: { hour: number; orders: number; revenue: number }) => <>
-              <div className="font-semibold">{hourLabel(p.hour)} – {hourLabel((p.hour + 1) % 24)}</div><div>{num(p.orders)} orders</div><div className="text-stone-500">{money(p.revenue, 0)}</div></>} />} />
+            <Tooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} content={<Tip render={(p: { hour: number; orders: number; revenue: number }) => <>
+              <div className="font-semibold">{hourLabel(p.hour)} – {hourLabel((p.hour + 1) % 24)}</div><div>{num(p.orders)} orders</div><div className="text-zinc-400">{money(p.revenue, 0)}</div></>} />} />
             <Bar dataKey="orders" fill="var(--chart-1)" radius={[4, 4, 0, 0]} maxBarSize={28} />
           </BarChart>
         </ResponsiveContainer>
@@ -258,7 +265,7 @@ function HourChart({ data }: { data: SalesReport['byHour'] }) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function Tip({ active, payload, render }: { active?: boolean; payload?: { payload: any }[]; render: (p: any) => React.ReactNode }) {
   if (!active || !payload?.length) return null
-  return <div className="rounded-xl bg-white px-3 py-2 text-sm shadow-lg ring-1 ring-stone-200">{render(payload[0].payload)}</div>
+  return <div className="rounded-xl bg-white/[0.04] px-3 py-2 text-sm shadow-lg ring-1 ring-white/10">{render(payload[0].payload)}</div>
 }
 
 const pct = (a: number, total: number) => (total ? `${Math.round((a / total) * 100)}%` : '0%')

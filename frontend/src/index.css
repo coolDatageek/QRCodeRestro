@@ -1,38 +1,147 @@
 @import "tailwindcss";
 
+/* ───────────── Design tokens: dark "glass" theme ───────────── */
 @theme {
-  --color-brand-50: #fff7ed;
-  --color-brand-100: #ffedd5;
-  --color-brand-200: #fed7aa;
-  --color-brand-500: #f97316;
-  --color-brand-600: #ea580c;
-  --color-brand-700: #c2410c;
-  --color-brand-800: #9a3412;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Sora", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* brand = violet → fuchsia; translucent steps for dark surfaces */
+  --color-brand-50: rgb(139 92 246 / 0.12);
+  --color-brand-100: rgb(139 92 246 / 0.2);
+  --color-brand-200: rgb(167 139 250 / 0.35);
+  --color-brand-500: #a78bfa;
+  --color-brand-600: #8b5cf6;
+  --color-brand-700: #7c3aed;
+  --color-brand-800: #6d28d9;
+
+  --color-ink: #07060d;        /* page background */
+  --color-panel: #0f0d19;      /* solid panel (modals, sidebar) */
+  --color-onaccent: #ffffff;   /* text/icons on gradients and photos: white in both themes */
 }
 
 :root {
-  color-scheme: light;
-  /* chart tokens (validated reference palette) */
-  --chart-1: #257de0;
-  --chart-grid: #e7e5e4;
-  --chart-text: #57534e;
+  color-scheme: dark;
+  --glass-bg: rgb(255 255 255 / 0.045);
+  --glass-border: rgb(255 255 255 / 0.08);
+  --glass-strong-bg: rgb(20 17 33 / 0.78);
+  --glass-hover-bg: rgb(255 255 255 / 0.07);
+  --accent-text: linear-gradient(120deg, #c4b5fd 0%, #f0abfc 50%, #fdba74 100%);
+  --aurora-1: #7c3aed;
+  --aurora-2: #db2777;
+  --aurora-opacity: .55;
+  /* chart tokens: dark-mode steps from the validated reference palette */
+  --chart-1: #9887ef;
+  --chart-grid: rgb(255 255 255 / 0.07);
+  --chart-text: #a1a1aa;
 }
 
-html, body { background: #fafaf9; color: #1c1917; -webkit-tap-highlight-color: transparent; }
+/*
+ * LIGHT THEME
+ * Components are written once using white/zinc/tint classes. In light mode we swap what those
+ * colours mean: "white" becomes ink, the zinc text scale darkens, and pale tints (violet-300…)
+ * become their deep shades so they stay readable on a light background.
+ */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-white: #14111f;
+  --color-ink: #f5f3fb;
+  --color-panel: #ffffff;
+  --color-zinc-100: #18161f;
+  --color-zinc-200: #26232f;
+  --color-zinc-300: #3b3746;
+  --color-zinc-400: #57536a;
+  --color-zinc-500: #77728a;
+  --color-violet-200: #5b21b6;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #7c3aed;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #d97706;
+  --color-rose-300: #be123c;
+  --color-rose-400: #e11d48;
+  --color-sky-300: #0369a1;
+  --color-orange-300: #c2410c;
+  --color-orange-400: #ea580c;
+  --glass-bg: rgb(255 255 255 / 0.72);
+  --glass-border: rgb(20 17 31 / 0.08);
+  --glass-strong-bg: rgb(255 255 255 / 0.9);
+  --glass-hover-bg: rgb(255 255 255 / 0.95);
+  --accent-text: linear-gradient(120deg, #6d28d9 0%, #c026d3 55%, #ea580c 100%);
+  --aurora-1: #a78bfa;
+  --aurora-2: #f9a8d4;
+  --aurora-opacity: .45;
+  /* chart tokens: light-mode steps from the validated reference palette */
+  --chart-1: #6a4ce2;
+  --chart-grid: rgb(20 17 31 / 0.08);
+  --chart-text: #57536a;
+}
+:root[data-theme="light"] .glass, :root[data-theme="light"] .glass-strong { box-shadow: 0 1px 2px rgb(20 17 31 / 0.04), 0 8px 24px -12px rgb(76 29 149 / 0.12); }
+
+html, body {
+  background: var(--color-ink);
+  color: var(--color-zinc-100);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
 body { overscroll-behavior-y: none; }
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
+
+/* Ambient glow behind everything (isolation keeps the glow behind content without touching children's positioning) */
+.aurora { isolation: isolate; }
+.aurora::before, .aurora::after {
+  content: ""; position: fixed; z-index: -1; pointer-events: none; border-radius: 9999px; filter: blur(90px); opacity: var(--aurora-opacity);
+}
+.aurora::before { width: 520px; height: 520px; top: -180px; left: -140px; background: radial-gradient(circle, var(--aurora-1) 0%, transparent 65%); }
+.aurora::after { width: 560px; height: 560px; bottom: -220px; right: -160px; background: radial-gradient(circle, var(--aurora-2) 0%, transparent 65%); opacity: .35; }
+
+@layer components {
+/* Surfaces */
+.glass { background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.glass-strong { background: var(--glass-strong-bg); border: 1px solid var(--glass-border); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
+.glass-hover { transition: background .2s, border-color .2s, transform .2s; }
+.glass-hover:hover { background: var(--glass-hover-bg); border-color: rgb(167 139 250 / 0.35); }
+
+/* Accents */
+.bg-accent { background-image: linear-gradient(120deg, #7c3aed 0%, #c026d3 55%, #f97316 110%); }
+.text-accent { background-image: var(--accent-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.glow { box-shadow: 0 8px 30px -6px rgb(168 85 247 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.18); }
+.glow-green { box-shadow: 0 8px 30px -6px rgb(16 185 129 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.18); }
+.ring-accent { box-shadow: 0 0 0 1px rgb(167 139 250 / 0.5), 0 0 24px -4px rgb(168 85 247 / 0.45); }
+}
+
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 .pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
 
+/* Inputs: dark date picker icon */
+input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
+:root[data-theme="light"] input[type="date"]::-webkit-calendar-picker-indicator { filter: none; }
+select option { background: var(--color-panel); color: var(--color-zinc-100); }
+
 @keyframes pop { 0% { transform: scale(.96); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
-.animate-pop { animation: pop .18s ease-out; }
+.animate-pop { animation: pop .2s ease-out; }
 @keyframes slideup { from { transform: translateY(100%) } to { transform: translateY(0) } }
-.animate-slideup { animation: slideup .22s ease-out; }
+.animate-slideup { animation: slideup .25s cubic-bezier(.2,.8,.2,1); }
+@keyframes fadeup { from { transform: translateY(8px); opacity: 0 } to { transform: none; opacity: 1 } }
+.animate-fadeup { animation: fadeup .35s ease-out both; }
+@keyframes shimmer { 100% { transform: translateX(100%) } }
+.skeleton { position: relative; overflow: hidden; background: rgb(255 255 255 / 0.05); }
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.06), transparent); animation: shimmer 1.4s infinite; }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(52 211 153 / 0.55) } 100% { box-shadow: 0 0 0 14px rgb(52 211 153 / 0) } }
+.pulse-ring { animation: pulse-ring 1.6s ease-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
 
 @media print {
+  html, body { background: #fff !important; color: #000 !important; }
+  .aurora::before, .aurora::after { display: none; }
   body * { visibility: hidden; }
   .print-area, .print-area * { visibility: visible; }
-  .print-area { position: absolute; inset: 0; }
+  .print-area { position: absolute; inset: 0; background: #fff; }
   .no-print { display: none !important; }
 }

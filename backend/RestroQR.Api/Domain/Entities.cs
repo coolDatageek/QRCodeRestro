@@ -11,6 +11,11 @@ public enum PaymentMethod { Cash, Upi, Card, Online, Other }
 
 public enum PaymentStatus { Pending, Succeeded, Failed, Refunded }
 
+/// <summary>Whether a bill has been paid. Set by the owner/staff.</summary>
+public enum BillPaymentStatus { Pending, Paid, Refunded, Cancelled }
+
+public enum OfferKind { Combo, Deal }
+
 public class RestaurantSettings
 {
     public int Id { get; set; } = 1;
@@ -19,6 +24,8 @@ public class RestaurantSettings
     public string? Address { get; set; }
     public string? Phone { get; set; }
     public string? LogoUrl { get; set; }
+    /// <summary>Banner photo at the top of the customer menu.</summary>
+    public string? CoverImageUrl { get; set; }
     public string? GstNumber { get; set; }
     public string CurrencySymbol { get; set; } = "₹";
     public decimal TaxPercent { get; set; } = 5m;
@@ -113,7 +120,10 @@ public class TableSession
     public decimal Discount { get; set; }
     public decimal Total { get; set; }
     public PaymentMethod? PaymentMethod { get; set; }
+    public BillPaymentStatus PaymentStatus { get; set; } = BillPaymentStatus.Pending;
     public string? BillNumber { get; set; }
+    /// <summary>Secret code in the customer's bill link (/bill/{ShareToken}). Unguessable, so only people given the link can open it.</summary>
+    public string ShareToken { get; set; } = Services.QrGenerator.NewToken();
     public List<Order> Orders { get; set; } = [];
     public List<Payment> Payments { get; set; } = [];
 }
@@ -139,8 +149,11 @@ public class OrderItem
 {
     public int Id { get; set; }
     public int OrderId { get; set; }
-    public int MenuItemId { get; set; }
+    /// <summary>Set for a normal dish; null when the line is a combo.</summary>
+    public int? MenuItemId { get; set; }
     public MenuItem? MenuItem { get; set; }
+    /// <summary>Set when the line is a combo offer.</summary>
+    public int? OfferId { get; set; }
     /// <summary>Name/price snapshots so menu edits never change past bills.</summary>
     public string ItemName { get; set; } = "";
     public string? VariantName { get; set; }
@@ -165,4 +178,37 @@ public class Payment
     public string? GatewayOrderId { get; set; }
     public string? GatewayPaymentId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Combos (a bundle of dishes at one price, orderable) and deals (promotions shown to customers).
+/// A future StartsAt makes it "coming soon"; an EndsAt in the past hides it.
+/// </summary>
+public class Offer
+{
+    public int Id { get; set; }
+    public OfferKind Kind { get; set; }
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    public string? ImageUrl { get; set; }
+    /// <summary>Combo price. Optional for deals.</summary>
+    public decimal? Price { get; set; }
+    /// <summary>Short label such as "Save 20%" or "Weekend only".</summary>
+    public string? Badge { get; set; }
+    public DateTime? StartsAt { get; set; }
+    public DateTime? EndsAt { get; set; }
+    public bool IsActive { get; set; } = true;
+    public int SortOrder { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<OfferItem> Items { get; set; } = [];
+}
+
+public class OfferItem
+{
+    public int Id { get; set; }
+    public int OfferId { get; set; }
+    public int MenuItemId { get; set; }
+    public MenuItem? MenuItem { get; set; }
+    public int? VariantId { get; set; }
+    public int Quantity { get; set; } = 1;
 }

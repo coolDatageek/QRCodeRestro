@@ -6,7 +6,7 @@ bills and customers, and sees a sales dashboard.
 
 | Part | Tech |
 |---|---|
-| Backend | ASP.NET Core Web API (.NET 9), EF Core, PostgreSQL, SignalR (live updates), JWT auth |
+| Backend | ASP.NET Core Web API (.NET 9), EF Core, PostgreSQL, SignalR (live updates), JWT auth, QuestPDF (bill PDFs) |
 | Frontend | React + Vite + TypeScript + Tailwind CSS, Recharts |
 | Database (local) | PostgreSQL 17 in Docker |
 
@@ -57,9 +57,16 @@ Set `"DemoData": false` in `backend/RestroQR.Api/appsettings.Development.json` f
 - Name and mobile asked once, then remembered on that phone
 - Live order status (Received → Preparing → Ready → Served)
 - Order more onto the same bill, call a waiter, request the bill
+- **Combos & deals** row (combos can be ordered; upcoming deals show "coming soon")
+- **Order-ready alert** with sound and vibration when the kitchen marks an order ready or completed
+- **Bills:** view the running bill and final tax invoice, download the **PDF**, see **My bills** from every visit
+- Light / dark mode
 
 **Restaurant dashboard (phone, tablet or PC)**
 - **Live orders**: new orders appear instantly with a sound. Accept → Preparing → Ready → Served, or reject. Alerts for waiter calls and bill requests
+- **Combos & deals**: create bundles at a special price or announce deals, with start/end dates
+- **Bill status**: Paid / Pending (pay later) / Cancelled / Refunded, with a filterable bill history
+- **Send bills**: view the invoice, download the PDF, or send on WhatsApp (shares the PDF from a phone)
 - **Tables & bills**: every table's status and running total. Open a bill, add a discount, record how they paid (cash / UPI / card), print the receipt (CGST/SGST split)
 - **Sales dashboard**: net sales, bills, average bill, dishes sold, customers (new vs returning), discounts and cancellations, all compared with the previous period. Revenue trend, most and least ordered dishes, dishes never ordered, sales by category, busiest hours and days, payment methods, top tables, top customers. Date presets or a custom range. CSV export
 - **Menu**: add, edit or delete categories and dishes, prices, photos, options, veg flag, position. Instant sold-out switch
@@ -104,30 +111,65 @@ RestroQR/
     └── lib/                         API client, types, formatting
 ```
 
-## Going live
+## Deploy for free (demo link for your friend)
 
-1. **Database**: create a managed PostgreSQL database (Neon, Supabase, Azure, AWS RDS…).
-2. **Build the website into the API** so you deploy just one app:
-   ```bash
-   cd frontend && npm ci && npm run build      # outputs into backend/RestroQR.Api/wwwroot
-   cd ../backend/RestroQR.Api && dotnet publish -c Release -o out
-   ```
-3. **Host the API** (Azure App Service, Render, Railway or a VPS) over **HTTPS** with these environment variables:
+You'll use three free services: **GitHub** for the code, **Neon** for the PostgreSQL database (free, doesn't expire), and **Render** to run the app (free web service).
+Render builds the `Dockerfile` in this repo: the website and API run as one app, so you get **one link** for everything.
 
-   | Variable | Example |
+### 1. Put the code on GitHub
+```bash
+cd /path/to/RestroQR
+git push -u origin main          # remote: https://github.com/coolDatageek/QRCodeRestro
+```
+When asked to log in, use the **coolDatageek** account. For the password, paste a personal access token
+(GitHub → Settings → Developer settings → Personal access tokens → *Generate new token (classic)* → tick `repo`).
+
+### 2. Create the free database (Neon)
+1. Sign up at **https://neon.tech** (Google/GitHub login works).
+2. Create a project. Pick region **Asia Pacific (Singapore)**, the closest to India.
+3. On the dashboard click **Connect**, then copy the connection string. It looks like
+   `postgresql://user:password@ep-xxxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
+
+### 3. Run the app (Render)
+1. Sign up at **https://render.com** with your GitHub account and allow it to see the `QRCodeRestro` repo.
+2. Click **New → Blueprint**, pick the repo. Render reads `render.yaml` and asks for three values:
+
+   | Setting | What to enter |
    |---|---|
-   | `ASPNETCORE_ENVIRONMENT` | `Production` |
-   | `ConnectionStrings__Default` | `Host=...;Database=...;Username=...;Password=...;SSL Mode=Require` |
-   | `Jwt__Key` | a long random string (at least 32 characters) |
-   | `App__PublicBaseUrl` | `https://order.yourrestaurant.com` (printed in the QR codes) |
-   | `Seed__OwnerEmail` / `Seed__OwnerPassword` | first owner login (only used when no staff exist) |
+   | `ConnectionStrings__Default` | the Neon connection string from step 2 |
+   | `App__PublicBaseUrl` | `https://restroqr.onrender.com` (your service address; see the note below) |
+   | `Seed__OwnerPassword` | a password for the owner login, e.g. `Demo@2026` |
 
-4. Open **Tables & QR codes**, then **Print all QR codes**, and stick one on each table.
+3. Click **Apply**. The first build takes about 5–8 minutes. When it says **Live**, open your link.
 
-Notes:
-- Menu photos are saved to `wwwroot/uploads` on the server. On hosts whose disk is wiped on every deploy
-  (Render free tier, containers), switch `IImageStorage` to Cloudinary, S3 or Azure Blob.
-- Run the API as a **single instance**. To run several instances, add a SignalR backplane (Redis or Azure SignalR).
+**Note on the address:** Render shows your address at the top of the service page. If it isn't exactly `https://restroqr.onrender.com`
+(the name may be taken), go to **Environment**, set `App__PublicBaseUrl` to the real address and save. Render redeploys
+automatically. This address is what the **QR codes** point to, so it must be right.
+
+### 4. Send the demo to your friend
+- **Link:** `https://<your-app>.onrender.com`. The home page shows 3 table QR codes to scan, plus a button to the dashboard.
+- **Dashboard login:** `owner@restro.local` and the password you chose. Send it to them privately.
+- Best experience: dashboard open on a laptop, QR scanned with a phone. Orders appear live with a sound.
+
+### Things to know about the free plan
+- **It sleeps after 15 minutes of no visitors.** The first visit after that takes about 50 seconds to wake up. Open the link yourself a minute before showing it.
+- **Uploaded photos are temporary.** Photos uploaded in the dashboard are lost when the app restarts or redeploys.
+  The sample dish photos are part of the code, so they always stay. For real use, switch image storage to Cloudinary or S3.
+- **Every `git push` to `main` redeploys automatically.**
+- Want the sales dashboard full of example data for the demo? In Render → Environment set `Seed__DemoData` = `true`
+  **before the first start** (it only fills an empty database).
+
+### For the real restaurant later
+- Set `App__DemoMode` = `false` so the home page doesn't show QR codes publicly (it then goes straight to the dashboard).
+- Use a paid always-on plan (Render Starter ~$7/month) so it never sleeps, and add your own domain.
+- Change the owner password in **Settings** and add staff accounts.
+
+### Run the production build on your Mac (optional check)
+```bash
+docker build -t restroqr .
+docker run -p 8090:8080 -e ConnectionStrings__Default="postgresql://…" -e Jwt__Key="any-32+-character-secret-value-here" \
+  -e App__PublicBaseUrl="http://localhost:8090" -e App__DemoMode=true -e Seed__OwnerPassword="Demo@1234" restroqr
+```
 
 ## Online payments (future)
 

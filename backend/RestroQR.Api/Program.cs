@@ -25,8 +25,10 @@ if (Encoding.UTF8.GetByteCount(jwt.Key) < 32)
     throw new InvalidOperationException("Jwt:Key must be at least 32 characters. Set it via user-secrets or the Jwt__Key environment variable.");
 
 // ---------- Database ----------
-builder.Services.AddDbContext<AppDbContext>(o =>
-    o.UseNpgsql(config.GetConnectionString("Default") ?? throw new InvalidOperationException("ConnectionStrings:Default is missing.")));
+var connectionString = DbConnection.Normalize(
+    config.GetConnectionString("Default") is { Length: > 0 } cs ? cs : config["DATABASE_URL"]
+    ?? throw new InvalidOperationException("Set ConnectionStrings__Default (or DATABASE_URL) to your PostgreSQL connection string."));
+builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
 
 // ---------- Auth ----------
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
@@ -67,6 +69,7 @@ builder.Services.AddRateLimiter(o =>
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<OrderingService>();
 builder.Services.AddScoped<AnalyticsService>();
+builder.Services.AddScoped<OfferService>();
 builder.Services.AddSingleton<Realtime>();
 builder.Services.AddSingleton<IImageStorage, LocalImageStorage>();
 
@@ -82,6 +85,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 var app = builder.Build();
+InvoicePdf.Initialize(app.Environment.ContentRootPath);
 
 // ---------- Errors -> ProblemDetails ----------
 app.UseExceptionHandler(e => e.Run(async ctx =>
@@ -128,3 +132,25 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.Run();
+
+/// <summary>Accepts both Npgsql "Host=...;" strings and postgres:// URLs (as given by Neon, Render, Supabase).</summary>
+static class DbConnection
+{
+    public static string Normalize(string value)
+    {
+        if (!value.StartsWith("postgres://") && !value.StartsWith("postgresql://")) return value;
+        var uri = new Uri(value);
+        var userInfo = Uri.UnescapeDataString(uri.UserInfo).Split(':', 2);
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        var b = new Npgsql.NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = uri.Port > 0 ? uri.Port : 5432,
+            Database = uri.AbsolutePath.Trim('/'),
+            Username = userInfo[0],
+            Password = userInfo.Length > 1 ? userInfo[1] : null,
+            SslMode = string.Equals(query["sslmode"], "disable", StringComparison.OrdinalIgnoreCase) ? Npgsql.SslMode.Disable : Npgsql.SslMode.Require,
+        };
+        return b.ConnectionString;
+    }
+}

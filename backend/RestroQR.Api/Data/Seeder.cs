@@ -33,7 +33,8 @@ public static class Seeder
             log.LogWarning("Created owner account {Email}. Change the password after first login.", o.OwnerEmail);
         }
 
-        if (!await db.Categories.AnyAsync()) SeedMenu(db);
+        var freshMenu = !await db.Categories.AnyAsync();
+        if (freshMenu) SeedMenu(db);
 
         if (!await db.Tables.AnyAsync())
             for (var i = 1; i <= 12; i++)
@@ -41,11 +42,69 @@ public static class Seeder
 
         await db.SaveChangesAsync();
 
+        // A brand-new database gets the sample menu with photos and a few combos/deals so the app isn't empty.
+        // The owner edits or deletes them from the dashboard. Existing data is never touched.
+        if (freshMenu || o.DemoData) await ApplySamplePhotosAsync(db);
+        if (freshMenu && !await db.Offers.AnyAsync()) await SeedSampleOffersAsync(db);
+
         if (o.DemoData && !await db.Orders.AnyAsync())
         {
             log.LogInformation("Generating {Days} days of demo sales data...", o.DemoDays);
             await SeedDemoSalesAsync(db, o.DemoDays);
         }
+    }
+
+    /// <summary>
+    /// Dev only: gives the sample dishes stock photos (frontend/public/menu-samples, see CREDITS.md there).
+    /// Only fills dishes that have no photo yet, so photos uploaded by the owner are never replaced.
+    /// </summary>
+    private static async Task ApplySamplePhotosAsync(AppDbContext db)
+    {
+        static string Slug(string name) => System.Text.RegularExpressions.Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        string[] withPhotos =
+        [
+            "Paneer Tikka", "Veg Spring Rolls", "Chicken 65", "Hara Bhara Kebab", "Fish Amritsari", "Paneer Butter Masala",
+            "Dal Makhani", "Butter Chicken", "Kadai Veg", "Mutton Rogan Josh", "Butter Naan", "Garlic Naan", "Tandoori Roti",
+            "Jeera Rice", "Chicken Biryani", "Veg Biryani", "Veg Hakka Noodles", "Chilli Chicken", "Veg Manchurian",
+            "Gulab Jamun", "Rasmalai", "Brownie with Ice Cream", "Masala Chaas", "Sweet Lassi", "Fresh Lime Soda",
+            "Cold Coffee", "Masala Chai",
+        ];
+        foreach (var item in await db.MenuItems.Where(m => m.ImageUrl == null && withPhotos.Contains(m.Name)).ToListAsync())
+            item.ImageUrl = $"/menu-samples/{Slug(item.Name)}.jpg";
+
+        var settings = await db.Settings.FirstOrDefaultAsync();
+        if (settings is not null && settings.CoverImageUrl is null) settings.CoverImageUrl = "/menu-samples/hero.jpg";
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task SeedSampleOffersAsync(AppDbContext db)
+    {
+        var items = await db.MenuItems.Include(m => m.Variants).ToDictionaryAsync(m => m.Name);
+        OfferItem I(string name, int qty = 1, string? variant = null) => new()
+        {
+            MenuItemId = items[name].Id, Quantity = qty,
+            VariantId = variant is null ? null : items[name].Variants.First(v => v.Name == variant).Id,
+        };
+        db.Offers.AddRange(
+            new Offer
+            {
+                Kind = OfferKind.Combo, Title = "Butter Chicken Feast", Badge = "Best value", Price = 749, SortOrder = 1,
+                Description = "Butter Chicken (Full), 2 Butter Naan, Jeera Rice and a Sweet Lassi.", ImageUrl = "/menu-samples/butter-chicken.jpg",
+                Items = [I("Butter Chicken", 1, "Full"), I("Butter Naan", 2), I("Jeera Rice"), I("Sweet Lassi")],
+            },
+            new Offer
+            {
+                Kind = OfferKind.Combo, Title = "Veg Thali Combo", Badge = "Pure veg", Price = 499, SortOrder = 2,
+                Description = "Paneer Butter Masala, Dal Makhani, 2 Tandoori Roti and Gulab Jamun.", ImageUrl = "/menu-samples/paneer-butter-masala.jpg",
+                Items = [I("Paneer Butter Masala", 1, "Half"), I("Dal Makhani", 1, "Half"), I("Tandoori Roti", 2), I("Gulab Jamun")],
+            },
+            new Offer
+            {
+                Kind = OfferKind.Deal, Title = "Weekend Dessert Fest", Badge = "20% OFF", SortOrder = 3,
+                Description = "20% off all desserts every Saturday and Sunday.", ImageUrl = "/menu-samples/brownie-with-ice-cream.jpg",
+                StartsAt = DateTime.UtcNow.AddDays(7),
+            });
+        await db.SaveChangesAsync();
     }
 
     private static void SeedMenu(AppDbContext db)
@@ -195,6 +254,7 @@ public static class Seeder
                 session.Total = session.Subtotal + session.TaxAmount + session.ServiceCharge - session.Discount;
                 session.ClosedAt = session.Orders.Max(o => o.CreatedAt).AddMinutes(rnd.Next(30, 70));
                 session.PaymentMethod = methods[rnd.Next(methods.Length)];
+                session.PaymentStatus = BillPaymentStatus.Paid;
                 if (session.Total > 0)
                 {
                     session.Payments.Add(new Payment { Method = session.PaymentMethod.Value, Amount = session.Total, Gateway = "manual", CreatedAt = session.ClosedAt.Value });

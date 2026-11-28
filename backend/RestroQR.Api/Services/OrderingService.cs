@@ -22,14 +22,35 @@ public class OrderingService(AppDbContext db, Realtime realtime)
 
         var table = await GetTableByTokenAsync(req.TableToken, ct);
 
-        var ids = req.Items.Select(i => i.MenuItemId).Distinct().ToList();
+        var ids = req.Items.Where(i => i.MenuItemId is not null).Select(i => i.MenuItemId!.Value).Distinct().ToList();
         var menu = await db.MenuItems.Include(m => m.Variants).Include(m => m.Category)
             .Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
+        var offerIds = req.Items.Where(i => i.OfferId is not null).Select(i => i.OfferId!.Value).Distinct().ToList();
+        var offers = offerIds.Count == 0 ? [] : await db.Offers.AsNoTracking()
+            .Include(o => o.Items).ThenInclude(i => i.MenuItem).ThenInclude(m => m!.Variants)
+            .Where(o => offerIds.Contains(o.Id)).AsSplitQuery().ToDictionaryAsync(o => o.Id, ct);
 
-        var lines = new List<(int MenuItemId, string Name, string? Variant, decimal Price, int Qty, string? Note)>();
+        var lines = new List<(int? MenuItemId, int? OfferId, string Name, string? Variant, decimal Price, int Qty, string? Note)>();
         foreach (var line in req.Items)
         {
-            if (!menu.TryGetValue(line.MenuItemId, out var item) || item.IsDeleted || item.Category is { IsActive: false })
+            if (line.OfferId is not null)
+            {
+                // Combo: price and contents always come from the database.
+                if (!offers.TryGetValue(line.OfferId.Value, out var offer))
+                    throw AppException.BadRequest("A combo in your cart is no longer available. Please refresh.");
+                var offerInfo = OfferService.ToDto(offer, DateTime.UtcNow);
+                if (!offerInfo.IsOrderable)
+                    throw AppException.BadRequest(offerInfo.State == "Upcoming" ? $"\"{offer.Title}\" hasn't started yet."
+                        : $"Sorry, \"{offer.Title}\" is not available right now.");
+                var contents = string.Join(", ", offerInfo.Items.Select(i => $"{i.Quantity}× {i.Name}{(i.VariantName is null ? "" : $" ({i.VariantName})")}"));
+                var comboNote = $"Combo: {contents}";
+                if (!string.IsNullOrWhiteSpace(line.Note)) comboNote += $" | {line.Note.Trim()}";
+                lines.Add((null, offer.Id, offer.Title, "Combo", offer.Price!.Value, line.Quantity, comboNote.Length > 200 ? comboNote[..200] : comboNote));
+                continue;
+            }
+            if (line.MenuItemId is null) throw AppException.BadRequest("Invalid item in cart.");
+
+            if (!menu.TryGetValue(line.MenuItemId.Value, out var item) || item.IsDeleted || item.Category is { IsActive: false })
                 throw AppException.BadRequest("An item in your cart is no longer on the menu. Please refresh.");
             if (!item.IsAvailable)
                 throw AppException.BadRequest($"Sorry, \"{item.Name}\" is currently unavailable.");
@@ -47,7 +68,7 @@ public class OrderingService(AppDbContext db, Realtime realtime)
             else if (line.VariantId is not null)
                 throw AppException.BadRequest($"\"{item.Name}\" has no options.");
 
-            lines.Add((item.Id, item.Name, variantName, price, line.Quantity, Clean(line.Note)));
+            lines.Add((item.Id, null, item.Name, variantName, price, line.Quantity, Clean(line.Note)));
         }
 
         Order BuildOrder()
@@ -55,7 +76,7 @@ public class OrderingService(AppDbContext db, Realtime realtime)
             var o = new Order { TableId = table.Id, CustomerId = customerId, Note = Clean(req.Note) };
             o.Items.AddRange(lines.Select(l => new OrderItem
             {
-                MenuItemId = l.MenuItemId, ItemName = l.Name, VariantName = l.Variant, UnitPrice = l.Price,
+                MenuItemId = l.MenuItemId, OfferId = l.OfferId, ItemName = l.Name, VariantName = l.Variant, UnitPrice = l.Price,
                 Quantity = l.Qty, LineTotal = Money(l.Price * l.Qty), Note = l.Note,
             }));
             o.Subtotal = o.Items.Sum(i => i.LineTotal);
@@ -203,13 +224,13 @@ public class OrderingService(AppDbContext db, Realtime realtime)
             var scPct = s.Subtotal == 0 ? settings.ServiceChargePercent : Math.Round(s.ServiceCharge * 100 / s.Subtotal, 2);
             return new BillDto(s.Id, s.TableId, s.Table!.Number, s.Status, s.CustomerId, s.Customer?.Name, s.Customer?.Phone,
                 s.OpenedAt, s.ClosedAt, s.BillNumber, s.Subtotal, taxPct, s.TaxAmount, scPct, s.ServiceCharge,
-                s.Discount, s.Total, s.PaymentMethod, orders);
+                s.Discount, s.Total, s.PaymentMethod, s.PaymentStatus, orders, s.ShareToken);
         }
 
         var (subtotal, tax, service, total) = Compute(s.Orders, settings, 0);
         return new BillDto(s.Id, s.TableId, s.Table!.Number, s.Status, s.CustomerId, s.Customer?.Name, s.Customer?.Phone,
             s.OpenedAt, null, null, subtotal, settings.TaxPercent, tax, settings.ServiceChargePercent, service,
-            0, total, null, orders);
+            0, total, null, s.PaymentStatus, orders, s.ShareToken);
     }
 
     public async Task<BillDto> CloseBillAsync(int sessionId, CloseBillRequest req, CancellationToken ct)
@@ -222,6 +243,8 @@ public class OrderingService(AppDbContext db, Realtime realtime)
         var settings = await db.GetSettingsAsync(ct);
         var (subtotal, tax, service, _) = Compute(s.Orders, settings, 0);
         if (req.Discount > subtotal + tax + service) throw AppException.BadRequest("Discount cannot be more than the bill.");
+        if (req.PaymentStatus == BillPaymentStatus.Refunded) throw AppException.BadRequest("A new bill can be Paid, Pending or Cancelled.");
+        if (req.PaymentStatus == BillPaymentStatus.Paid && req.PaymentMethod is null) throw AppException.BadRequest("Choose how the customer paid.");
 
         var now = DateTime.UtcNow;
         s.Subtotal = subtotal;
@@ -231,30 +254,132 @@ public class OrderingService(AppDbContext db, Realtime realtime)
         s.Total = Money(subtotal + tax + service - s.Discount);
         s.Status = SessionStatus.Closed;
         s.ClosedAt = now;
-        s.PaymentMethod = req.PaymentMethod;
+        s.PaymentMethod = req.PaymentStatus == BillPaymentStatus.Paid ? req.PaymentMethod : null;
+        s.PaymentStatus = req.PaymentStatus;
         s.BillNumber = $"B{TimeHelper.ToLocal(now, settings.TimeZone):yyMMdd}-{s.Id}";
 
-        // Anything still in progress is treated as served once the table pays.
+        // Closing a bill: unfinished orders are served; cancelling a bill cancels them.
+        var cancelling = req.PaymentStatus == BillPaymentStatus.Cancelled;
         foreach (var o in s.Orders.Where(o => ActiveStatuses.Contains(o.Status)))
         {
-            o.Status = OrderStatus.Served;
+            o.Status = cancelling ? OrderStatus.Cancelled : OrderStatus.Served;
             o.UpdatedAt = now;
         }
 
-        if (s.Total > 0)
+        if (s.Total > 0 && s.Customer is not null && !cancelling)
         {
-            db.Payments.Add(new Payment { SessionId = s.Id, Method = req.PaymentMethod, Amount = s.Total, Gateway = "manual" });
-            if (s.Customer is not null)
-            {
-                s.Customer.VisitCount += 1;
-                s.Customer.TotalSpent += s.Total;
-                s.Customer.LastVisitAt = now;
-            }
+            s.Customer.VisitCount += 1;
+            s.Customer.LastVisitAt = now;
         }
+        if (s.PaymentStatus == BillPaymentStatus.Paid) RecordPaid(s, req.PaymentMethod!.Value);
 
         await db.SaveChangesAsync(ct);
         await realtime.TableChanged(s.TableId);
         return await GetBillAsync(s.Id, ct);
+    }
+
+    /// <summary>Owner changes a closed bill's payment status (e.g. Pending → Paid when the customer pays later).</summary>
+    public async Task<BillDto> UpdatePaymentAsync(int sessionId, UpdatePaymentRequest req, CancellationToken ct)
+    {
+        var s = await db.Sessions.Include(x => x.Customer).Include(x => x.Payments).FirstOrDefaultAsync(x => x.Id == sessionId, ct)
+                ?? throw AppException.NotFound("Bill");
+        if (s.Status != SessionStatus.Closed) throw AppException.BadRequest("Close the bill first, then set its payment status.");
+        if (req.Status == s.PaymentStatus && (req.Status != BillPaymentStatus.Paid || req.Method == s.PaymentMethod))
+            return await GetBillAsync(s.Id, ct);
+
+        var wasPaid = s.PaymentStatus == BillPaymentStatus.Paid;
+        var wasCancelled = s.PaymentStatus == BillPaymentStatus.Cancelled;
+        // Cancelled bills are not a visit; un-cancelling one counts it again.
+        if (s.Customer is not null && s.Total > 0)
+        {
+            if (req.Status == BillPaymentStatus.Cancelled && !wasCancelled) s.Customer.VisitCount = Math.Max(0, s.Customer.VisitCount - 1);
+            if (req.Status != BillPaymentStatus.Cancelled && wasCancelled) s.Customer.VisitCount += 1;
+        }
+        if (req.Status == BillPaymentStatus.Paid)
+        {
+            var method = req.Method ?? s.PaymentMethod ?? throw AppException.BadRequest("Choose how the customer paid.");
+            if (wasPaid)
+            {
+                s.PaymentMethod = method; // just correcting the method
+                foreach (var p in s.Payments.Where(p => p.Status == PaymentStatus.Succeeded)) p.Method = method;
+            }
+            else RecordPaid(s, method);
+        }
+        else
+        {
+            if (req.Status == BillPaymentStatus.Refunded && !wasPaid) throw AppException.BadRequest("Only a paid bill can be refunded.");
+            if (wasPaid && s.Customer is not null) s.Customer.TotalSpent = Math.Max(0, s.Customer.TotalSpent - s.Total);
+            // Cancelling a paid bill means the money went back, like a refund.
+            foreach (var p in s.Payments.Where(p => p.Status == PaymentStatus.Succeeded))
+                p.Status = req.Status is BillPaymentStatus.Refunded or BillPaymentStatus.Cancelled ? PaymentStatus.Refunded : PaymentStatus.Failed;
+            if (req.Status is BillPaymentStatus.Pending or BillPaymentStatus.Cancelled) s.PaymentMethod = null;
+        }
+        s.PaymentStatus = req.Status;
+        await db.SaveChangesAsync(ct);
+        await realtime.TableChanged(s.TableId);
+        return await GetBillAsync(s.Id, ct);
+    }
+
+    public async Task<PagedResult<BillListItem>> GetBillHistoryAsync(BillPaymentStatus? status, string? search, int page, int pageSize, CancellationToken ct)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var q = db.Sessions.AsNoTracking().Where(s => s.Status == SessionStatus.Closed && s.Total > 0);
+        if (status is not null) q = q.Where(s => s.PaymentStatus == status);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var t = search.Trim().ToLower();
+            q = q.Where(s => (s.BillNumber != null && s.BillNumber.ToLower().Contains(t))
+                             || (s.Customer != null && (s.Customer.Name.ToLower().Contains(t) || s.Customer.Phone.Contains(t))));
+        }
+        var total = await q.CountAsync(ct);
+        var items = await q.OrderByDescending(s => s.ClosedAt).Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(s => new BillListItem(s.Id, s.BillNumber, s.Table!.Number, s.Customer != null ? s.Customer.Name : null,
+                s.Customer != null ? s.Customer.Phone : null, s.OpenedAt, s.ClosedAt, s.Total, s.PaymentMethod, s.PaymentStatus))
+            .ToListAsync(ct);
+        return new PagedResult<BillListItem>(items, total, page, pageSize);
+    }
+
+    /// <summary>The customer-facing invoice, opened by its secret link. Works for running and closed bills.</summary>
+    public async Task<InvoiceDto> GetInvoiceAsync(string shareToken, CancellationToken ct)
+    {
+        var id = await db.Sessions.Where(s => s.ShareToken == shareToken).Select(s => (int?)s.Id).FirstOrDefaultAsync(ct)
+                 ?? throw AppException.NotFound("Bill");
+        var bill = await GetBillAsync(id, ct);
+        var st = await db.GetSettingsAsync(ct);
+
+        // One line per dish/option/price, merged across all orders of the sitting.
+        var lines = bill.Orders.Where(o => o.Status != OrderStatus.Cancelled).SelectMany(o => o.Items)
+            .GroupBy(i => new { i.ItemName, i.VariantName, i.UnitPrice })
+            .Select(g => new InvoiceLine(g.Key.ItemName, g.Key.VariantName, g.Sum(i => i.Quantity), g.Key.UnitPrice, g.Sum(i => i.LineTotal)))
+            .ToList();
+        var cgst = Money(bill.TaxAmount / 2);
+        return new InvoiceDto(
+            new InvoiceRestaurant(st.Name, st.Address, st.Phone, st.GstNumber, st.LogoUrl, st.CurrencySymbol, st.BillFooter),
+            bill.BillNumber, bill.Status == SessionStatus.Closed, bill.Status, bill.PaymentStatus, bill.PaymentMethod,
+            bill.TableNumber, bill.CustomerName, MaskPhone(bill.CustomerPhone), bill.OpenedAt, bill.ClosedAt, st.TimeZone,
+            lines, lines.Sum(l => l.Quantity), bill.Subtotal, bill.TaxPercent, cgst, bill.TaxAmount - cgst,
+            bill.ServiceChargePercent, bill.ServiceCharge, bill.Discount, bill.Total, bill.ShareToken);
+    }
+
+    /// <summary>All bills of the signed-in customer, newest first.</summary>
+    public Task<List<MyBillItem>> GetCustomerBillsAsync(int customerId, CancellationToken ct) =>
+        db.Sessions.AsNoTracking()
+            .Where(s => s.CustomerId == customerId && s.Orders.Any())
+            .OrderByDescending(s => s.OpenedAt).Take(50)
+            .Select(s => new MyBillItem(s.ShareToken, s.BillNumber, s.Table!.Number, s.OpenedAt, s.ClosedAt,
+                s.Status == SessionStatus.Closed ? s.Total : s.Orders.Where(o => o.Status != OrderStatus.Cancelled).Sum(o => o.Subtotal),
+                s.Status, s.PaymentStatus))
+            .ToListAsync(ct);
+
+    private static string? MaskPhone(string? p) => p is { Length: >= 10 } ? $"{p[..2]}XXXXX{p[^3..]}" : p;
+
+    private void RecordPaid(TableSession s, PaymentMethod method)
+    {
+        s.PaymentMethod = method;
+        if (s.Total <= 0) return;
+        db.Payments.Add(new Payment { SessionId = s.Id, Method = method, Amount = s.Total, Gateway = "manual" });
+        if (s.Customer is not null) s.Customer.TotalSpent += s.Total;
     }
 
     // ---------------- Helpers ----------------

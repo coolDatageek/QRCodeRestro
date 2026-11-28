@@ -38,7 +38,7 @@ export default function TablesQr() {
             <Button onClick={() => window.print()} disabled={!active.length}><Printer className="size-4" /> Print all QR codes</Button>
           </>} />
         {tables[0]?.qrUrl.includes('localhost') && (
-          <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          <p className="mb-4 rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-200 ring-1 ring-amber-400/30">
             QR codes currently point to <b>localhost</b>, which phones can't open. For testing, open this dashboard using your computer's Wi-Fi address (e.g. http://192.168.x.x:5173). For the live restaurant, set <code>App:PublicBaseUrl</code> to your website before printing.
           </p>
         )}
@@ -46,12 +46,12 @@ export default function TablesQr() {
         {tables.length === 0 ? <Empty title="No tables yet" action={<Button onClick={() => setBulkOpen(true)}>Add tables</Button>} /> : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {tables.map(t => (
-              <div key={t.id} className={cx('flex flex-col rounded-2xl bg-white p-3 ring-1 ring-stone-200', !t.isActive && 'opacity-60')}>
+              <div key={t.id} className={cx('flex flex-col rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/10', !t.isActive && 'opacity-60')}>
                 <div className="mb-2 flex items-center justify-between">
-                  <div className="font-bold">Table {t.number}{t.label && <span className="font-normal text-stone-500"> · {t.label}</span>}</div>
-                  {!t.isActive && <Badge className="bg-stone-100 text-stone-600 ring-stone-200">Off</Badge>}
+                  <div className="font-bold">Table {t.number}{t.label && <span className="font-normal text-zinc-400"> · {t.label}</span>}</div>
+                  {!t.isActive && <Badge className="bg-white/[0.06] text-zinc-400 ring-white/10">Off</Badge>}
                 </div>
-                <img src={qrSrc(t)} alt={`QR code for table ${t.number}`} className="aspect-square w-full rounded-lg bg-white" loading="lazy" />
+                <img src={qrSrc(t)} alt={`QR code for table ${t.number}`} className="aspect-square w-full rounded-lg bg-white/[0.04]" loading="lazy" />
                 <div className="mt-2 flex flex-wrap justify-center gap-0.5">
                   <IconBtn href={qrSrc(t)} download={`table-${t.number}.png`} label="Download"><Download className="size-4" /></IconBtn>
                   <IconBtn href={t.qrUrl} label="Open menu"><ExternalLink className="size-4" /></IconBtn>
@@ -88,7 +88,7 @@ export default function TablesQr() {
 
 function IconBtn({ children, label, onClick, href, download, danger }:
   { children: React.ReactNode; label: string; onClick?: () => void; href?: string; download?: string; danger?: boolean }) {
-  const cls = cx('rounded-lg p-2 text-stone-500 hover:bg-stone-100', danger && 'hover:!bg-red-50 hover:text-red-600')
+  const cls = cx('rounded-lg p-2 text-zinc-400 hover:bg-white/[0.06]', danger && 'hover:!bg-rose-500/10 hover:text-rose-400')
   return href
     ? <a href={href} download={download} target={download ? undefined : '_blank'} rel="noreferrer" className={cls} title={label} aria-label={label}>{children}</a>
     : <button onClick={onClick} className={cls} title={label} aria-label={label}>{children}</button>
@@ -141,7 +141,7 @@ function BulkAdd({ onClose, onSaved }: { onClose: () => void; onSaved: () => voi
       <form id="bulk-form" onSubmit={save} className="grid grid-cols-2 gap-4">
         <Field label="How many"><Input type="number" min={1} max={200} value={count} onChange={e => setCount(Number(e.target.value))} /></Field>
         <Field label="Seats each"><Input type="number" min={1} max={50} value={capacity} onChange={e => setCapacity(Number(e.target.value))} /></Field>
-        <p className="col-span-2 text-sm text-stone-500">Numbers continue after your highest table number.</p>
+        <p className="col-span-2 text-sm text-zinc-400">Numbers continue after your highest table number.</p>
       </form>
     </Modal>
   )

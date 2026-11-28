@@ -26,7 +26,7 @@ public class OrdersController(OrderingService ordering) : ControllerBase
 [ApiController]
 [Route("api/admin/bills")]
 [Authorize(Roles = Roles.FloorStaff)]
-public class BillsController(AppDbContext db, OrderingService ordering) : ControllerBase
+public class BillsController(OrderingService ordering, Microsoft.Extensions.Options.IOptions<AppOptions> app) : ControllerBase
 {
     /// <summary>Every table with its live status and running bill.</summary>
     [HttpGet("tables")]
@@ -38,18 +38,49 @@ public class BillsController(AppDbContext db, OrderingService ordering) : Contro
     [HttpPost("{sessionId:int}/close")]
     public Task<BillDto> Close(int sessionId, CloseBillRequest req, CancellationToken ct) => ordering.CloseBillAsync(sessionId, req, ct);
 
-    /// <summary>Recently closed bills (for reprints).</summary>
-    [HttpGet("history")]
-    public async Task<PagedResult<CustomerVisit>> History([FromQuery] int page = 1, [FromQuery] int pageSize = 30, CancellationToken ct = default)
+    /// <summary>The customer-facing link for a bill, to open, copy or send on WhatsApp.</summary>
+    [HttpGet("{sessionId:int}/link")]
+    public async Task<object> Link(int sessionId, CancellationToken ct)
     {
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-        var q = db.Sessions.AsNoTracking().Where(s => s.Status == SessionStatus.Closed);
-        var total = await q.CountAsync(ct);
-        var items = await q.OrderByDescending(s => s.ClosedAt).Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(s => new CustomerVisit(s.Id, s.BillNumber, s.Table!.Number, s.OpenedAt, s.ClosedAt, s.Total, s.Status))
-            .ToListAsync(ct);
-        return new PagedResult<CustomerVisit>(items, total, page, pageSize);
+        var bill = await ordering.GetBillAsync(sessionId, ct);
+        return new { url = $"{PublicUrls.BaseUrl(Request, app.Value)}/bill/{bill.ShareToken}" };
+    }
+
+    /// <summary>Change a closed bill's payment status: Pending / Paid / Refunded.</summary>
+    [HttpPatch("{sessionId:int}/payment")]
+    [Authorize(Roles = Roles.FloorStaff)]
+    public Task<BillDto> UpdatePayment(int sessionId, UpdatePaymentRequest req, CancellationToken ct) =>
+        ordering.UpdatePaymentAsync(sessionId, req, ct);
+
+    /// <summary>Closed bills, newest first, optionally filtered by payment status.</summary>
+    [HttpGet("history")]
+    public Task<PagedResult<BillListItem>> History([FromQuery] BillPaymentStatus? status, [FromQuery] string? search,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 30, CancellationToken ct = default) =>
+        ordering.GetBillHistoryAsync(status, search, page, pageSize, ct);
+}
+
+[ApiController]
+[Route("api/admin/offers")]
+[Authorize(Roles = Roles.AllStaff)]
+public class OffersController(OfferService offers) : ControllerBase
+{
+    [HttpGet]
+    public Task<List<OfferDto>> List(CancellationToken ct) => offers.ListAsync(forCustomers: false, ct);
+
+    [HttpPost]
+    [Authorize(Roles = Roles.Management)]
+    public Task<OfferDto> Create(OfferUpsertRequest req, CancellationToken ct) => offers.SaveAsync(null, req, ct);
+
+    [HttpPut("{id:int}")]
+    [Authorize(Roles = Roles.Management)]
+    public Task<OfferDto> Update(int id, OfferUpsertRequest req, CancellationToken ct) => offers.SaveAsync(id, req, ct);
+
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = Roles.Management)]
+    public async Task<IActionResult> Delete(int id, CancellationToken ct)
+    {
+        await offers.DeleteAsync(id, ct);
+        return NoContent();
     }
 }
 

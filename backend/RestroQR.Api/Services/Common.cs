@@ -20,6 +20,8 @@ public class AppOptions
 {
     /// <summary>Base URL of the customer website, printed in QR codes. e.g. https://order.myrestro.com</summary>
     public string PublicBaseUrl { get; set; } = "http://localhost:5173";
+    /// <summary>Shows a public landing page with scannable table QR codes. For demos only, never for a real restaurant.</summary>
+    public bool DemoMode { get; set; }
 }
 
 public static class Mappers
@@ -32,16 +34,16 @@ public static class Mappers
     public static OrderDto ToDto(this Order o) => new(
         o.Id, o.SessionId, o.TableId, o.Table?.Number ?? 0, o.CustomerId, o.Customer?.Name, o.Customer?.Phone,
         o.Status, o.Subtotal, o.Note, o.CreatedAt, o.UpdatedAt,
-        o.Items.Select(i => new OrderItemDto(i.Id, i.MenuItemId, i.ItemName, i.VariantName, i.UnitPrice, i.Quantity, i.LineTotal, i.Note)).ToList());
+        o.Items.Select(i => new OrderItemDto(i.Id, i.MenuItemId, i.OfferId, i.ItemName, i.VariantName, i.UnitPrice, i.Quantity, i.LineTotal, i.Note)).ToList());
 
     public static StaffDto ToDto(this StaffUser u) => new(u.Id, u.Name, u.Email, u.Role, u.IsActive);
 
     public static SettingsDto ToDto(this RestaurantSettings s) => new(
-        s.Name, s.Tagline, s.Address, s.Phone, s.LogoUrl, s.GstNumber, s.CurrencySymbol, s.TaxPercent,
+        s.Name, s.Tagline, s.Address, s.Phone, s.LogoUrl, s.CoverImageUrl, s.GstNumber, s.CurrencySymbol, s.TaxPercent,
         s.ServiceChargePercent, s.TimeZone, s.IsOrderingOpen, s.BillFooter);
 
     public static PublicSettingsDto ToPublicDto(this RestaurantSettings s) => new(
-        s.Name, s.Tagline, s.LogoUrl, s.CurrencySymbol, s.TaxPercent, s.ServiceChargePercent, s.IsOrderingOpen);
+        s.Name, s.Tagline, s.LogoUrl, s.CoverImageUrl, s.CurrencySymbol, s.TaxPercent, s.ServiceChargePercent, s.IsOrderingOpen);
 
     public static TableDto ToDto(this DiningTable t, string baseUrl) => new(
         t.Id, t.Number, t.Label, t.Capacity, t.IsActive, t.QrToken, QrUrl(t, baseUrl));
@@ -88,4 +90,33 @@ public class Realtime(IHubContext<RestaurantHub> hub)
         hub.Clients.Group(StaffGroup).SendAsync("billRequested", new { tableId, tableNumber, sessionId, at = DateTime.UtcNow });
 
     public Task MenuChanged() => hub.Clients.All.SendAsync("menuChanged");
+}
+
+public static class PublicUrls
+{
+    /// <summary>
+    /// Customer-site URL used in QR codes and bill links. Uses App:PublicBaseUrl when set (production).
+    /// In development it uses the address the dashboard was opened from, swapping "localhost" for this
+    /// computer's Wi-Fi address so links work on phones on the same network.
+    /// </summary>
+    public static string BaseUrl(HttpRequest request, AppOptions options)
+    {
+        if (!string.IsNullOrWhiteSpace(options.PublicBaseUrl)) return options.PublicBaseUrl.TrimEnd('/');
+        var host = request.Headers["X-Forwarded-Host"].FirstOrDefault() ?? request.Host.Value ?? "localhost";
+        var scheme = request.Headers["X-Forwarded-Proto"].FirstOrDefault() ?? request.Scheme;
+        var uri = new Uri($"{scheme}://{host}");
+        if (uri.IsLoopback && LanAddress() is { } lan) return $"{scheme}://{lan}:{uri.Port}";
+        return $"{scheme}://{host}";
+    }
+
+    private static string? LanAddress() =>
+        System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
+                        && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+            .OrderBy(n => n.Name == "en0" ? 0 : 1) // Wi-Fi on a Mac
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(a => a.Address)
+            .FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+                                 && a.ToString() is var s && (s.StartsWith("192.168.") || s.StartsWith("10.") || s.StartsWith("172.")))
+            ?.ToString();
 }

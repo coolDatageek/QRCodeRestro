@@ -64,6 +64,7 @@ public class SettingsController(AppDbContext db) : ControllerBase
         s.Address = dto.Address;
         s.Phone = dto.Phone;
         s.LogoUrl = dto.LogoUrl;
+        s.CoverImageUrl = dto.CoverImageUrl;
         s.GstNumber = dto.GstNumber;
         s.CurrencySymbol = dto.CurrencySymbol;
         s.TaxPercent = dto.TaxPercent;

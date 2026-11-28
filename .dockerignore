@@ -1,0 +1,12 @@
+**/node_modules
+**/bin
+**/obj
+**/.vs
+**/.DS_Store
+frontend/dist
+backend/RestroQR.Api/wwwroot/assets
+backend/RestroQR.Api/wwwroot/uploads/*
+backend/RestroQR.Api/wwwroot/index.html
+.git
+*.md
+!frontend/public/menu-samples/CREDITS.md

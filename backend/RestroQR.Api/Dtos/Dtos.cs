@@ -24,6 +24,7 @@ public record SettingsDto(
     string? Address,
     string? Phone,
     string? LogoUrl,
+    string? CoverImageUrl,
     string? GstNumber,
     [Required, MaxLength(5)] string CurrencySymbol,
     [Range(0, 50)] decimal TaxPercent,
@@ -65,20 +66,21 @@ public record BulkTablesRequest([Range(1, 200)] int Count, [Range(1, 50)] int Ca
 // ---------- Public (customer) ----------
 public record PublicTableDto(int TableId, int Number, string? Label);
 public record PublicMenuCategory(int Id, string Name, List<MenuItemDto> Items);
-public record PublicMenuResponse(PublicTableDto Table, PublicSettingsDto Restaurant, List<PublicMenuCategory> Categories);
-public record PublicSettingsDto(string Name, string? Tagline, string? LogoUrl, string CurrencySymbol, decimal TaxPercent, decimal ServiceChargePercent, bool IsOrderingOpen);
+public record PublicMenuResponse(PublicTableDto Table, PublicSettingsDto Restaurant, List<PublicMenuCategory> Categories, List<OfferDto> Offers);
+public record PublicSettingsDto(string Name, string? Tagline, string? LogoUrl, string? CoverImageUrl, string CurrencySymbol, decimal TaxPercent, decimal ServiceChargePercent, bool IsOrderingOpen);
 
 public record IdentifyRequest(
     [Required, MaxLength(120), MinLength(2)] string Name,
     [Required, RegularExpression(@"^[6-9]\d{9}$", ErrorMessage = "Enter a valid 10-digit mobile number")] string Phone);
 public record CustomerSessionResponse(string Token, int CustomerId, string Name, string Phone);
 
-public record CartLine([Range(1, int.MaxValue)] int MenuItemId, int? VariantId, [Range(1, 50)] int Quantity, [MaxLength(200)] string? Note);
+/// <summary>A dish (MenuItemId [+ VariantId]) or a combo (OfferId).</summary>
+public record CartLine(int? MenuItemId, int? VariantId, int? OfferId, [Range(1, 50)] int Quantity, [MaxLength(200)] string? Note);
 public record PlaceOrderRequest([Required] string TableToken, [Required, MinLength(1)] List<CartLine> Items, [MaxLength(300)] string? Note);
 public record TableTokenRequest([Required] string TableToken);
 
 // ---------- Orders / bills ----------
-public record OrderItemDto(int Id, int MenuItemId, string ItemName, string? VariantName, decimal UnitPrice, int Quantity, decimal LineTotal, string? Note);
+public record OrderItemDto(int Id, int? MenuItemId, int? OfferId, string ItemName, string? VariantName, decimal UnitPrice, int Quantity, decimal LineTotal, string? Note);
 
 public record OrderDto(
     int Id, int SessionId, int TableId, int TableNumber, int? CustomerId, string? CustomerName, string? CustomerPhone,
@@ -90,16 +92,21 @@ public record BillDto(
     int SessionId, int TableId, int TableNumber, SessionStatus Status, int? CustomerId, string? CustomerName, string? CustomerPhone,
     DateTime OpenedAt, DateTime? ClosedAt, string? BillNumber,
     decimal Subtotal, decimal TaxPercent, decimal TaxAmount, decimal ServiceChargePercent, decimal ServiceCharge,
-    decimal Discount, decimal Total, PaymentMethod? PaymentMethod, List<OrderDto> Orders);
+    decimal Discount, decimal Total, PaymentMethod? PaymentMethod, BillPaymentStatus PaymentStatus, List<OrderDto> Orders,
+    string ShareToken);
 
-public record CloseBillRequest(PaymentMethod PaymentMethod, [Range(0, 1_000_000)] decimal Discount = 0);
+/// <summary>Close the table's bill. Pending = customer pays later; Cancelled = void the bill (not counted in sales). Both free the table.</summary>
+public record CloseBillRequest(PaymentMethod? PaymentMethod, [Range(0, 1_000_000)] decimal Discount = 0, BillPaymentStatus PaymentStatus = BillPaymentStatus.Paid);
+public record UpdatePaymentRequest(BillPaymentStatus Status, PaymentMethod? Method);
+public record BillListItem(int SessionId, string? BillNumber, int TableNumber, string? CustomerName, string? CustomerPhone,
+    DateTime OpenedAt, DateTime? ClosedAt, decimal Total, PaymentMethod? PaymentMethod, BillPaymentStatus PaymentStatus);
 
 public record TableStatusDto(int TableId, int Number, string? Label, int Capacity, bool IsActive,
     int? SessionId, SessionStatus? SessionStatus, string? CustomerName, decimal RunningTotal, int ActiveOrders, DateTime? OpenedAt);
 
 // ---------- Customers ----------
 public record CustomerListItem(int Id, string Name, string Phone, int VisitCount, decimal TotalSpent, DateTime CreatedAt, DateTime? LastVisitAt);
-public record FavouriteItem(int MenuItemId, string Name, int Quantity, decimal Revenue);
+public record FavouriteItem(int? MenuItemId, string Name, int Quantity, decimal Revenue);
 public record CustomerVisit(int SessionId, string? BillNumber, int TableNumber, DateTime OpenedAt, DateTime? ClosedAt, decimal Total, SessionStatus Status);
 public record CustomerDetail(CustomerListItem Customer, decimal AverageBill, List<FavouriteItem> Favourites, List<CustomerVisit> Visits);
 public record PagedResult<T>(List<T> Items, int Total, int Page, int PageSize);
@@ -108,7 +115,7 @@ public record PagedResult<T>(List<T> Items, int Total, int Page, int PageSize);
 public record SalesKpis(
     decimal NetSales, decimal GrossSales, decimal TaxCollected, decimal ServiceCharges, decimal Discounts,
     int Bills, int Orders, int ItemsSold, decimal AverageBill, int UniqueCustomers, int NewCustomers, int ReturningCustomers,
-    int CancelledOrders);
+    int CancelledOrders, decimal PendingAmount, int PendingBills);
 
 public record TimePoint(string Label, decimal Revenue, int Bills);
 public record HourPoint(int Hour, decimal Revenue, int Orders);
@@ -129,3 +136,39 @@ public record SalesReport(
 
 public record LiveSnapshot(decimal TodaySales, int TodayBills, int TodayOrders, int ActiveTables, int TotalTables,
     int PendingOrders, int PreparingOrders, int ReadyOrders, decimal OpenBillsValue);
+
+// ---------- Combos & deals ----------
+public record OfferItemDto(int MenuItemId, int? VariantId, string Name, string? VariantName, int Quantity, decimal UnitPrice, bool IsAvailable, bool IsVeg);
+
+/// <summary>State: Live (can be ordered/shown now), Upcoming (StartsAt in future), Ended, Hidden (switched off).</summary>
+public record OfferDto(
+    int Id, OfferKind Kind, string Title, string? Description, string? ImageUrl, decimal? Price, decimal OriginalPrice,
+    string? Badge, DateTime? StartsAt, DateTime? EndsAt, bool IsActive, int SortOrder, string State, bool IsOrderable, bool IsVeg,
+    List<OfferItemDto> Items);
+
+public record OfferItemInput([Range(1, int.MaxValue)] int MenuItemId, int? VariantId, [Range(1, 20)] int Quantity);
+
+public record OfferUpsertRequest(
+    OfferKind Kind,
+    [Required, MaxLength(120)] string Title,
+    [MaxLength(500)] string? Description,
+    string? ImageUrl,
+    [Range(0, 1_000_000)] decimal? Price,
+    [MaxLength(40)] string? Badge,
+    DateTime? StartsAt,
+    DateTime? EndsAt,
+    bool IsActive,
+    int SortOrder,
+    List<OfferItemInput>? Items);
+
+// ---------- Invoice (customer-facing bill) ----------
+public record InvoiceRestaurant(string Name, string? Address, string? Phone, string? GstNumber, string? LogoUrl, string CurrencySymbol, string? Footer);
+public record InvoiceLine(string Name, string? Detail, int Quantity, decimal UnitPrice, decimal Total);
+public record InvoiceDto(
+    InvoiceRestaurant Restaurant, string? BillNumber, bool IsFinal, SessionStatus Status, BillPaymentStatus PaymentStatus, PaymentMethod? PaymentMethod,
+    int TableNumber, string? CustomerName, string? CustomerPhone, DateTime OpenedAt, DateTime? ClosedAt, string TimeZone,
+    List<InvoiceLine> Lines, int ItemCount, decimal Subtotal, decimal TaxPercent, decimal Cgst, decimal Sgst, decimal ServiceChargePercent,
+    decimal ServiceCharge, decimal Discount, decimal Total, string ShareToken);
+
+public record MyBillItem(string ShareToken, string? BillNumber, int TableNumber, DateTime OpenedAt, DateTime? ClosedAt, decimal Total,
+    SessionStatus Status, BillPaymentStatus PaymentStatus);

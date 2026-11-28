@@ -1,0 +1,27 @@
+# Render Blueprint: free web service built from the Dockerfile.
+# Database: use a free Neon PostgreSQL database (see README → "Deploy for free").
+services:
+  - type: web
+    name: restroqr
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: ConnectionStrings__Default
+        sync: false            # paste your Neon connection string when Render asks
+      - key: App__PublicBaseUrl
+        sync: false            # your Render address, e.g. https://restroqr.onrender.com (printed in QR codes)
+      - key: Seed__OwnerPassword
+        sync: false            # password for the first owner login
+      - key: Seed__OwnerEmail
+        value: owner@restro.local
+      - key: Jwt__Key
+        generateValue: true    # random secret, created by Render
+      - key: App__DemoMode
+        value: "true"          # public demo home page with QR codes; set to false for a real restaurant
+      - key: Seed__DemoData
+        value: "false"         # true = fill the sales dashboard with 60 days of fake sales (demo only)

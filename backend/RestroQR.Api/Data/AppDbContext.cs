@@ -16,6 +16,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<Offer> Offers => Set<Offer>();
+    public DbSet<OfferItem> OfferItems => Set<OfferItem>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -26,6 +28,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Properties<SessionStatus>().HaveConversion<string>().HaveMaxLength(20);
         b.Properties<PaymentMethod>().HaveConversion<string>().HaveMaxLength(20);
         b.Properties<PaymentStatus>().HaveConversion<string>().HaveMaxLength(20);
+        b.Properties<BillPaymentStatus>().HaveConversion<string>().HaveMaxLength(20);
+        b.Properties<OfferKind>().HaveConversion<string>().HaveMaxLength(20);
     }
 
     protected override void OnModelCreating(ModelBuilder m)
@@ -36,6 +40,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Name).HasMaxLength(120);
             e.Property(x => x.CurrencySymbol).HasMaxLength(5);
             e.Property(x => x.TimeZone).HasMaxLength(64);
+            e.Property(x => x.LogoUrl).HasMaxLength(500);
+            e.Property(x => x.CoverImageUrl).HasMaxLength(500);
         });
 
         m.Entity<StaffUser>(e =>
@@ -81,6 +87,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             // Only one active (non-closed) session per table.
             e.HasIndex(x => x.TableId).IsUnique().HasFilter("\"Status\" <> 'Closed'").HasDatabaseName("IX_Sessions_OneActivePerTable");
             e.HasIndex(x => x.ClosedAt);
+            e.HasIndex(x => x.PaymentStatus);
+            e.HasIndex(x => x.ShareToken).IsUnique();
+            e.Property(x => x.ShareToken).HasMaxLength(64);
             e.Property(x => x.BillNumber).HasMaxLength(30);
         });
 
@@ -96,11 +105,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         m.Entity<OrderItem>(e =>
         {
-            e.HasOne(x => x.MenuItem).WithMany().HasForeignKey(x => x.MenuItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.MenuItem).WithMany().HasForeignKey(x => x.MenuItemId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Offer>().WithMany().HasForeignKey(x => x.OfferId).IsRequired(false).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.ItemName).HasMaxLength(120);
             e.Property(x => x.VariantName).HasMaxLength(60);
             e.Property(x => x.Note).HasMaxLength(200);
         });
+
+        m.Entity<Offer>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(120);
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.Badge).HasMaxLength(40);
+            e.Property(x => x.ImageUrl).HasMaxLength(500);
+            e.HasMany(x => x.Items).WithOne().HasForeignKey(i => i.OfferId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<OfferItem>(e => e.HasOne(x => x.MenuItem).WithMany().HasForeignKey(x => x.MenuItemId).OnDelete(DeleteBehavior.Cascade));
 
         m.Entity<Payment>(e =>
         {

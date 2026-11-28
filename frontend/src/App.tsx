@@ -2,6 +2,8 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Spinner, Toaster } from './components/ui'
 import CustomerApp from './customer/CustomerApp'
+import InvoicePage from './bill/InvoicePage'
+import DemoLanding from './DemoLanding'
 
 // The staff dashboard (and its chart library) is loaded only when staff open it,
 // so customers scanning a QR code on mobile data download just the menu.
@@ -16,6 +18,7 @@ const TablesQr = lazy(() => import('./admin/TablesQr'))
 const Customers = lazy(() => import('./admin/Customers'))
 const SalesDashboard = lazy(() => import('./admin/SalesDashboard'))
 const SettingsPage = lazy(() => import('./admin/SettingsPage'))
+const OffersManager = lazy(() => import('./admin/OffersManager'))
 
 export default function App() {
   return (
@@ -25,6 +28,8 @@ export default function App() {
         <Routes>
           {/* Customer: the URL printed in each table's QR code */}
           <Route path="/t/:token" element={<CustomerApp />} />
+          {/* Customer's bill / invoice link */}
+          <Route path="/bill/:token" element={<InvoicePage />} />
 
           {/* Staff dashboard */}
           <Route path="/admin/login" element={<LoginPage />} />
@@ -33,11 +38,14 @@ export default function App() {
             <Route path="tables" element={<RequireRole roles={['Owner', 'Manager', 'Waiter']}><TablesBills /></RequireRole>} />
             <Route path="sales" element={<RequireRole roles={['Owner', 'Manager']}><SalesDashboard /></RequireRole>} />
             <Route path="menu" element={<MenuManager />} />
+            <Route path="offers" element={<RequireRole roles={['Owner', 'Manager']}><OffersManager /></RequireRole>} />
             <Route path="customers" element={<RequireRole roles={['Owner', 'Manager']}><Customers /></RequireRole>} />
             <Route path="qr" element={<RequireRole roles={['Owner', 'Manager']}><TablesQr /></RequireRole>} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
 
+          {/* Demo home page (falls back to the dashboard when demo mode is off) */}
+          <Route path="/" element={<DemoLanding />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </Suspense>

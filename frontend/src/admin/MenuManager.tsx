@@ -53,7 +53,7 @@ export default function MenuManager() {
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-stone-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500" />
           <Input className="!pl-9" placeholder="Search dishes" value={q} onChange={e => setQ(e.target.value)} />
         </div>
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -64,7 +64,7 @@ export default function MenuManager() {
                 {c.name} ({c.itemCount}){!c.isActive && ' · hidden'}
               </Chip>
               {canEdit && catFilter === c.id && (
-                <button className="ml-1 rounded-full p-1.5 text-stone-500 hover:bg-stone-200" onClick={() => setEditingCat(c)} aria-label={`Edit ${c.name}`}><Pencil className="size-3.5" /></button>
+                <button className="ml-1 rounded-full p-1.5 text-zinc-400 hover:bg-white/10" onClick={() => setEditingCat(c)} aria-label={`Edit ${c.name}`}><Pencil className="size-3.5" /></button>
               )}
             </div>
           ))}
@@ -76,31 +76,31 @@ export default function MenuManager() {
           text={cats.length ? undefined : 'Start by adding a category such as "Starters".'}
           action={canEdit && (cats.length ? <Button onClick={() => setEditing('new')}>Add dish</Button> : <Button onClick={() => setEditingCat('new')}>Add category</Button>)} />
       ) : (
-        <div className="overflow-hidden rounded-2xl bg-white ring-1 ring-stone-200">
-          <ul className="divide-y divide-stone-100">
+        <div className="overflow-hidden rounded-2xl bg-white/[0.04] ring-1 ring-white/10">
+          <ul className="divide-y divide-white/[0.06]">
             {shown.map(i => (
-              <li key={i.id} className={cx('flex items-center gap-3 px-4 py-3', !i.isAvailable && 'bg-stone-50')}>
+              <li key={i.id} className={cx('flex items-center gap-3 px-4 py-3', !i.isAvailable && 'bg-white/[0.03]')}>
                 {i.imageUrl
                   ? <img src={i.imageUrl} alt="" className="size-12 shrink-0 rounded-lg object-cover" />
-                  : <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-400"><UtensilsCrossed className="size-5" /></div>}
+                  : <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-zinc-500"><UtensilsCrossed className="size-5" /></div>}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <VegMark veg={i.isVeg} />
-                    <span className={cx('truncate font-semibold', !i.isAvailable && 'text-stone-500')}>{i.name}</span>
-                    {i.isBestseller && <Sparkles className="size-3.5 shrink-0 text-brand-600" aria-label="Bestseller" />}
+                    <span className={cx('truncate font-semibold', !i.isAvailable && 'text-zinc-400')}>{i.name}</span>
+                    {i.isBestseller && <Sparkles className="size-3.5 shrink-0 text-violet-300" aria-label="Bestseller" />}
                   </div>
-                  <div className="truncate text-sm text-stone-500">
+                  <div className="truncate text-sm text-zinc-400">
                     {i.categoryName} · {i.variants.length ? i.variants.map(v => `${v.name} ${money(v.price)}`).join(' / ') : money(i.price)}
                   </div>
                 </div>
-                <label className="flex shrink-0 items-center gap-2 text-xs font-medium text-stone-600">
+                <label className="flex shrink-0 items-center gap-2 text-xs font-medium text-zinc-400">
                   <span className="hidden sm:inline">{i.isAvailable ? 'Available' : 'Sold out'}</span>
                   <Toggle checked={i.isAvailable} onChange={v => toggleAvailable(i, v)} label={`${i.name} available`} />
                 </label>
                 {canEdit && (
                   <div className="flex shrink-0">
-                    <button className="rounded-lg p-2 text-stone-500 hover:bg-stone-100" onClick={() => setEditing(i)} aria-label={`Edit ${i.name}`}><Pencil className="size-4" /></button>
-                    <button className="rounded-lg p-2 text-stone-500 hover:bg-red-50 hover:text-red-600" onClick={() => remove(i)} aria-label={`Delete ${i.name}`}><Trash2 className="size-4" /></button>
+                    <button className="rounded-lg p-2 text-zinc-400 hover:bg-white/[0.06]" onClick={() => setEditing(i)} aria-label={`Edit ${i.name}`}><Pencil className="size-4" /></button>
+                    <button className="rounded-lg p-2 text-zinc-400 hover:bg-rose-500/10 hover:text-rose-400" onClick={() => remove(i)} aria-label={`Delete ${i.name}`}><Trash2 className="size-4" /></button>
                   </div>
                 )}
               </li>
@@ -120,7 +120,7 @@ export default function MenuManager() {
 function Chip({ active, muted, onClick, children }: { active: boolean; muted?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button onClick={onClick} className={cx('shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium ring-1',
-      active ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white text-stone-700 ring-stone-200', muted && !active && 'text-stone-400')}>
+      active ? 'bg-accent text-white ring-transparent' : 'bg-white/[0.04] text-zinc-300 ring-white/10', muted && !active && 'text-zinc-500')}>
       {children}
     </button>
   )
@@ -167,10 +167,10 @@ function ItemEditor({ item, cats, defaultCat, onClose, onSaved }:
       footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="item-form" loading={busy}>Save</Button></div>}>
       <form id="item-form" onSubmit={save} className="space-y-4">
         <div className="flex gap-4">
-          <label className="relative flex size-24 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-stone-100 text-stone-400 ring-1 ring-stone-200 hover:bg-stone-200">
+          <label className="relative flex size-24 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-white/[0.06] text-zinc-500 ring-1 ring-white/10 hover:bg-white/10">
             {f.imageUrl ? <img src={f.imageUrl} alt="" className="size-full object-cover" /> : uploading ? '…' : <ImagePlus className="size-7" />}
             <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={e => upload(e.target.files?.[0])} />
-            {f.imageUrl && <button type="button" onClick={e => { e.preventDefault(); set('imageUrl', '') }} className="absolute right-1 top-1 rounded-full bg-white/90 p-0.5 text-stone-700" aria-label="Remove photo"><X className="size-3.5" /></button>}
+            {f.imageUrl && <button type="button" onClick={e => { e.preventDefault(); set('imageUrl', '') }} className="absolute right-1 top-1 rounded-full bg-white/90 p-0.5 text-zinc-300" aria-label="Remove photo"><X className="size-3.5" /></button>}
           </label>
           <div className="flex-1 space-y-3">
             <Field label="Dish name"><Input required maxLength={120} value={f.name} onChange={e => set('name', e.target.value)} /></Field>
@@ -189,22 +189,22 @@ function ItemEditor({ item, cats, defaultCat, onClose, onSaved }:
 
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <span className="text-sm font-medium text-stone-700">Options (Half / Full, sizes…)</span>
-            <button type="button" className="text-sm font-semibold text-brand-700" onClick={() => setVariants(v => [...v, { name: '', price: '' }])}>+ Add option</button>
+            <span className="text-sm font-medium text-zinc-300">Options (Half / Full, sizes…)</span>
+            <button type="button" className="text-sm font-semibold text-violet-300" onClick={() => setVariants(v => [...v, { name: '', price: '' }])}>+ Add option</button>
           </div>
-          {variants.length === 0 && <p className="text-xs text-stone-500">No options: one fixed price.</p>}
+          {variants.length === 0 && <p className="text-xs text-zinc-400">No options: one fixed price.</p>}
           <div className="space-y-2">
             {variants.map((v, idx) => (
               <div key={idx} className="flex gap-2">
                 <Input placeholder="e.g. Half" value={v.name} maxLength={60} onChange={e => setVariants(list => list.map((x, i) => i === idx ? { ...x, name: e.target.value } : x))} />
                 <Input placeholder="Price" inputMode="decimal" className="!w-28" value={v.price} onChange={e => setVariants(list => list.map((x, i) => i === idx ? { ...x, price: e.target.value.replace(/[^\d.]/g, '') } : x))} />
-                <button type="button" className="rounded-lg px-2 text-stone-400 hover:text-red-600" onClick={() => setVariants(list => list.filter((_, i) => i !== idx))} aria-label="Remove option"><Trash2 className="size-4" /></button>
+                <button type="button" className="rounded-lg px-2 text-zinc-500 hover:text-rose-400" onClick={() => setVariants(list => list.filter((_, i) => i !== idx))} aria-label="Remove option"><Trash2 className="size-4" /></button>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 rounded-xl bg-stone-50 p-3 text-sm">
+        <div className="grid grid-cols-2 gap-3 rounded-xl bg-white/[0.03] p-3 text-sm">
           <Check label="Vegetarian" v={f.isVeg} on={v => set('isVeg', v)} />
           <Check label="Available" v={f.isAvailable} on={v => set('isAvailable', v)} />
           <Check label="Bestseller tag" v={f.isBestseller} on={v => set('isBestseller', v)} />
@@ -244,7 +244,7 @@ function CategoryEditor({ cat, nextSort, onClose, onSaved }: { cat: Category | n
   return (
     <Modal open onClose={onClose} title={cat ? 'Edit category' : 'New category'}
       footer={<div className="flex gap-2">
-        {cat && <Button variant="ghost" className="!text-red-600" onClick={remove}><Trash2 className="size-4" /> Delete</Button>}
+        {cat && <Button variant="ghost" className="!text-rose-400" onClick={remove}><Trash2 className="size-4" /> Delete</Button>}
         <Button variant="secondary" className="ml-auto" onClick={onClose}>Cancel</Button>
         <Button type="submit" form="cat-form" loading={busy}>Save</Button>
       </div>}>

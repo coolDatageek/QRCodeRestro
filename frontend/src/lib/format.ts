@@ -38,12 +38,12 @@ export const date = (iso: string) => new Date(iso).toLocaleDateString('en-IN', {
 export const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? 'am' : 'pm'}`
 
 export const statusMeta: Record<OrderStatus, { label: string; cls: string; customer: string }> = {
-  Pending: { label: 'New', cls: 'bg-amber-100 text-amber-800 ring-amber-200', customer: 'Order received' },
-  Accepted: { label: 'Accepted', cls: 'bg-sky-100 text-sky-800 ring-sky-200', customer: 'Accepted by kitchen' },
-  Preparing: { label: 'Preparing', cls: 'bg-indigo-100 text-indigo-800 ring-indigo-200', customer: 'Being prepared' },
-  Ready: { label: 'Ready', cls: 'bg-emerald-100 text-emerald-800 ring-emerald-200', customer: 'Ready — coming to you' },
-  Served: { label: 'Served', cls: 'bg-stone-100 text-stone-700 ring-stone-200', customer: 'Served' },
-  Cancelled: { label: 'Cancelled', cls: 'bg-red-100 text-red-700 ring-red-200', customer: 'Cancelled' },
+  Pending: { label: 'New', cls: 'bg-amber-400/15 text-amber-300 ring-amber-400/30', customer: 'Order received' },
+  Accepted: { label: 'Accepted', cls: 'bg-sky-400/15 text-sky-300 ring-sky-400/30', customer: 'Accepted by kitchen' },
+  Preparing: { label: 'Preparing', cls: 'bg-violet-400/15 text-violet-300 ring-violet-400/30', customer: 'Being prepared' },
+  Ready: { label: 'Ready', cls: 'bg-emerald-400/15 text-emerald-300 ring-emerald-400/30', customer: 'Ready — coming to you' },
+  Served: { label: 'Served', cls: 'bg-white/10 text-zinc-300 ring-white/15', customer: 'Served' },
+  Cancelled: { label: 'Cancelled', cls: 'bg-rose-400/15 text-rose-300 ring-rose-400/30', customer: 'Cancelled' },
 }
 
 export const nextStatus: Partial<Record<OrderStatus, OrderStatus>> = {
@@ -74,4 +74,50 @@ export function beep() {
     play(1175, 0.18)
     setTimeout(() => ctx.close(), 800)
   } catch { /* audio not allowed yet */ }
+}
+
+/** Friendly three-note chime for the customer's "order ready" alert. */
+export function chime() {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    const ctx = new Ctx()
+    ;[659, 784, 1047].forEach((freq, i) => {
+      const o = ctx.createOscillator()
+      const g = ctx.createGain()
+      const at = ctx.currentTime + i * 0.16
+      o.type = 'triangle'
+      o.frequency.value = freq
+      g.gain.setValueAtTime(0.0001, at)
+      g.gain.exponentialRampToValueAtTime(0.3, at + 0.02)
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.5)
+      o.connect(g).connect(ctx.destination)
+      o.start(at)
+      o.stop(at + 0.55)
+    })
+    setTimeout(() => ctx.close(), 1200)
+  } catch { /* audio blocked until the user has interacted */ }
+}
+
+/** "Rupees Six Hundred Fifty One and Paise Ten Only" (Indian numbering: thousand, lakh, crore). */
+export function amountInWords(amount: number) {
+  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen',
+    'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen']
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']
+  const two = (n: number) => (n < 20 ? ones[n] : `${tens[Math.floor(n / 10)]}${n % 10 ? ' ' + ones[n % 10] : ''}`)
+  const three = (n: number) => (n >= 100 ? `${ones[Math.floor(n / 100)]} Hundred${n % 100 ? ' ' + two(n % 100) : ''}` : two(n))
+  const words = (n: number): string => {
+    if (n === 0) return 'Zero'
+    const parts: string[] = []
+    const crore = Math.floor(n / 1e7); n %= 1e7
+    const lakh = Math.floor(n / 1e5); n %= 1e5
+    const thousand = Math.floor(n / 1e3); n %= 1e3
+    if (crore) parts.push(`${words(crore)} Crore`)
+    if (lakh) parts.push(`${two(lakh)} Lakh`)
+    if (thousand) parts.push(`${two(thousand)} Thousand`)
+    if (n) parts.push(three(n))
+    return parts.join(' ')
+  }
+  const rupees = Math.floor(amount + 1e-9)
+  const paise = Math.round((amount - rupees) * 100)
+  return `Rupees ${words(rupees)}${paise ? ` and Paise ${two(paise)}` : ''} Only`
 }
