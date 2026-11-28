@@ -176,6 +176,23 @@ export function BillModal({ sessionId, onClose, onClosed }: { sessionId: number 
   useEffect(() => { if (bill?.paymentMethod) setMethod(bill.paymentMethod) }, [bill?.paymentMethod])
   useLiveEvent('tableChanged', (p: { tableId: number }) => { if (bill && p.tableId === bill.tableId && bill.status !== 'Closed') load() })
 
+  // Customer link + PDF are prepared as soon as the bill is shown, so sharing works inside the tap
+  // (browsers only allow the share sheet right after a user action).
+  const share = useRef<{ url: string; pdfUrl: string; file: File | null } | null>(null)
+  useEffect(() => {
+    if (!bill) return
+    let cancelled = false
+    share.current = null
+    api.get<{ url: string }>(`/api/admin/bills/${bill.sessionId}/link`).then(async ({ url }) => {
+      const token = url.split('/bill/')[1]
+      const pdfUrl = `${url.split('/bill/')[0]}/api/public/bills/${token}/pdf?download=true`
+      share.current = { url, pdfUrl, file: null }
+      const blob = await fetch(`/api/public/bills/${token}/pdf`).then(r => (r.ok ? r.blob() : null)).catch(() => null)
+      if (!cancelled && blob && share.current) share.current.file = new File([blob], `${bill.billNumber ?? `table-${bill.tableNumber}-bill`}.pdf`, { type: 'application/pdf' })
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [bill])
+
   if (!sessionId) return null
   const d = Math.max(0, Number(discount) || 0)
   const payable = bill ? Math.max(0, bill.subtotal + bill.taxAmount + bill.serviceCharge - (bill.status === 'Closed' ? bill.discount : d)) : 0
@@ -197,22 +214,6 @@ export function BillModal({ sessionId, onClose, onClosed }: { sessionId: number 
     } catch (e) { toast.error(errMsg(e)) } finally { setBusy(null) }
   }
 
-  // Customer link + PDF are prepared as soon as the bill is shown, so sharing works inside the tap
-  // (browsers only allow the share sheet right after a user action).
-  const share = useRef<{ url: string; pdfUrl: string; file: File | null } | null>(null)
-  useEffect(() => {
-    if (!bill) return
-    let cancelled = false
-    share.current = null
-    api.get<{ url: string }>(`/api/admin/bills/${bill.sessionId}/link`).then(async ({ url }) => {
-      const token = url.split('/bill/')[1]
-      const pdfUrl = `${url.split('/bill/')[0]}/api/public/bills/${token}/pdf?download=true`
-      share.current = { url, pdfUrl, file: null }
-      const blob = await fetch(`/api/public/bills/${token}/pdf`).then(r => (r.ok ? r.blob() : null)).catch(() => null)
-      if (!cancelled && blob && share.current) share.current.file = new File([blob], `${bill.billNumber ?? `table-${bill.tableNumber}-bill`}.pdf`, { type: 'application/pdf' })
-    }).catch(() => {})
-    return () => { cancelled = true }
-  }, [bill])
 
   const localUrl = (u: string) => u.replace(/^https?:\/\/[^/]+/, location.origin)
   function openInvoice() {

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { api, ApiError, createHub, customerAuth, type CustomerIdentity } from '../lib/api'
 import type { Bill, BillPaymentStatus, MenuItem, MyBill, Offer, OrderStatus, PublicMenu } from '../lib/types'
-import { chime, date, money, setCurrency, statusMeta, time } from '../lib/format'
+import { chime, date, money, setCurrency, statusMeta, time, unlockAudio } from '../lib/format'
 import { Button, cx, errMsg, Field, Input, Modal, Textarea, toast, Toggle, VegMark } from '../components/ui'
 import { ThemeToggle } from '../components/ThemeToggle'
 
@@ -72,6 +72,12 @@ export default function CustomerApp() {
 
   useEffect(() => { loadMenu(); loadBill() }, [loadMenu, loadBill])
   useEffect(() => saveCart(token, cart), [token, cart])
+  // Unlock sound on the first tap so the "order ready" chime can play later.
+  useEffect(() => {
+    const unlock = () => { unlockAudio(); window.removeEventListener('pointerdown', unlock) }
+    window.addEventListener('pointerdown', unlock)
+    return () => window.removeEventListener('pointerdown', unlock)
+  }, [])
 
   // Live updates: order status, bill changes, menu availability.
   useEffect(() => {

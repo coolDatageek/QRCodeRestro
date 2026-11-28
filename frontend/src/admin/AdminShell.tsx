@@ -4,7 +4,7 @@ import type { HubConnection } from '@microsoft/signalr'
 import { BarChart3, BookOpen, ChefHat, Gift, LayoutGrid, LogOut, Menu as MenuIcon, QrCode, Settings, Users, Volume2, VolumeX, WifiOff, X, Bell } from 'lucide-react'
 import { api, createHub, staffAuth } from '../lib/api'
 import type { Order, Settings as SettingsT, Staff, StaffRole } from '../lib/types'
-import { beep, setCurrency } from '../lib/format'
+import { audioReady, beep, bell, setCurrency, unlockAudio } from '../lib/format'
 import { Button, cx, errMsg, Field, Input, Spinner, toast } from '../components/ui'
 import { ThemeToggle } from '../components/ThemeToggle'
 
@@ -114,6 +114,16 @@ export function AdminLayout() {
 
   useEffect(() => setMenuOpen(false), [loc.pathname])
 
+  // Browsers block sound until the page is clicked/tapped once: unlock on the first interaction.
+  const [audioOk, setAudioOk] = useState(audioReady)
+  useEffect(() => {
+    if (audioOk) return
+    const unlock = () => { unlockAudio(); setTimeout(() => setAudioOk(audioReady()), 150) }
+    window.addEventListener('pointerdown', unlock)
+    window.addEventListener('keydown', unlock)
+    return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock) }
+  }, [audioOk])
+
   // One SignalR connection for the whole dashboard.
   useEffect(() => {
     if (!user) return
@@ -125,14 +135,16 @@ export function AdminLayout() {
     const pushAlert = (text: string) => {
       const id = Date.now() + Math.random()
       setAlerts(a => [{ id, text }, ...a].slice(0, 5))
-      if (soundRef.current) beep()
+      if (soundRef.current) bell()
+      toast.info(text)
     }
+    const who = (name?: string | null) => (name ? ` · ${name}` : '')
     hub.on('orderCreated', (o: Order) => {
       if (soundRef.current) beep()
       toast.info(`New order #${o.id} · Table ${o.tableNumber}`)
     })
-    hub.on('waiterCalled', (p: { tableNumber: number; customerName?: string }) => pushAlert(`Table ${p.tableNumber} is calling a waiter${p.customerName ? ` (${p.customerName})` : ''}`))
-    hub.on('billRequested', (p: { tableNumber: number }) => pushAlert(`Table ${p.tableNumber} asked for the bill`))
+    hub.on('waiterCalled', (p: { tableNumber: number; customerName?: string | null }) => pushAlert(`🔔 Table ${p.tableNumber}${who(p.customerName)} is calling a waiter`))
+    hub.on('billRequested', (p: { tableNumber: number; customerName?: string | null }) => pushAlert(`🧾 Table ${p.tableNumber}${who(p.customerName)} asked for the bill`))
     hub.onreconnecting(() => setConnected(false))
     hub.onreconnected(() => { setConnected(true); emit('reconnected')(null) })
     hub.onclose(() => setConnected(false))
@@ -159,7 +171,7 @@ export function AdminLayout() {
     const v = !sound
     setSound(v)
     try { localStorage.setItem('rq.sound', v ? 'on' : 'off') } catch { /* ignore */ }
-    if (v) beep()
+    if (v) { unlockAudio(); beep(); setTimeout(() => setAudioOk(audioReady()), 150) }
   }
 
   const sidebar = (
@@ -217,6 +229,17 @@ export function AdminLayout() {
               </span>
             </div>
           </header>
+
+          {sound && !audioOk && (
+            <div className="no-print px-4 pt-4 lg:px-8">
+              <button onClick={() => { unlockAudio(); beep(); setTimeout(() => setAudioOk(audioReady()), 150) }}
+                className="flex w-full items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-left text-sm font-semibold text-amber-200">
+                <VolumeX className="size-4 shrink-0" />
+                <span className="flex-1">Sound is blocked by the browser until you click the page once. Tap here to turn on order & waiter sounds.</span>
+                <span className="rounded-lg bg-amber-400/20 px-2 py-1">Turn on</span>
+              </button>
+            </div>
+          )}
 
           {alerts.length > 0 && (
             <div className="no-print space-y-2 px-4 pt-4 lg:px-8">

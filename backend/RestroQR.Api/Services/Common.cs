@@ -86,8 +86,8 @@ public class Realtime(IHubContext<RestaurantHub> hub)
     public Task WaiterCalled(int tableId, int tableNumber, string? customerName) =>
         hub.Clients.Group(StaffGroup).SendAsync("waiterCalled", new { tableId, tableNumber, customerName, at = DateTime.UtcNow });
 
-    public Task BillRequested(int tableId, int tableNumber, int sessionId) =>
-        hub.Clients.Group(StaffGroup).SendAsync("billRequested", new { tableId, tableNumber, sessionId, at = DateTime.UtcNow });
+    public Task BillRequested(int tableId, int tableNumber, int sessionId, string? customerName) =>
+        hub.Clients.Group(StaffGroup).SendAsync("billRequested", new { tableId, tableNumber, sessionId, customerName, at = DateTime.UtcNow });
 
     public Task MenuChanged() => hub.Clients.All.SendAsync("menuChanged");
 }

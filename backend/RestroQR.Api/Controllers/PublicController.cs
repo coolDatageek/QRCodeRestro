@@ -119,7 +119,7 @@ public class PublicController(AppDbContext db, OrderingService ordering, TokenSe
     [EnableRateLimiting("orders")]
     public async Task<IActionResult> CallWaiter(TableTokenRequest req, CancellationToken ct)
     {
-        await ordering.CallWaiterAsync(req.TableToken, User.FindFirstValue(ClaimTypes.Name), ct);
+        await ordering.CallWaiterAsync(req.TableToken, User.IsInRole(Roles.Customer) ? User.FindFirstValue(ClaimTypes.Name) : null, ct);
         return NoContent();
     }
 }

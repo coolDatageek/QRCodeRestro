@@ -53,48 +53,73 @@ export const nextStatus: Partial<Record<OrderStatus, OrderStatus>> = {
   Ready: 'Served',
 }
 
-/** Short beep for new orders, generated so there is no audio file to ship. */
+/* ---------------- Sounds ----------------
+ * Browsers only allow sound after the user has clicked/tapped the page once.
+ * One shared AudioContext is created and "unlocked" on the first interaction (see unlockAudio).
+ */
+let audioCtx: AudioContext | null = null
+function ctx() {
+  if (!audioCtx) {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    audioCtx = new Ctx()
+  }
+  return audioCtx
+}
+
+/** Call from a click/tap/keypress handler. Returns true when sound is allowed. */
+export function unlockAudio() {
+  try {
+    const c = ctx()
+    if (c.state === 'suspended') c.resume().catch(() => {})
+    // A silent blip fully unlocks audio on iOS Safari.
+    const o = c.createOscillator(); const g = c.createGain(); g.gain.value = 0
+    o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + 0.01)
+    return true
+  } catch { return false }
+}
+
+export const audioReady = () => !!audioCtx && audioCtx.state === 'running'
+
+function tone(freq: number, at: number, length: number, volume: number, type: OscillatorType = 'sine') {
+  const c = ctx()
+  const o = c.createOscillator()
+  const g = c.createGain()
+  const t = c.currentTime + at
+  o.type = type
+  o.frequency.value = freq
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.exponentialRampToValueAtTime(volume, t + 0.02)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + length)
+  o.connect(g).connect(c.destination)
+  o.start(t)
+  o.stop(t + length + 0.05)
+}
+
+/** Two-note beep for a new order. */
 export function beep() {
   try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    const ctx = new Ctx()
-    const play = (freq: number, at: number) => {
-      const o = ctx.createOscillator()
-      const g = ctx.createGain()
-      o.frequency.value = freq
-      o.type = 'sine'
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + at)
-      g.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + at + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.25)
-      o.connect(g).connect(ctx.destination)
-      o.start(ctx.currentTime + at)
-      o.stop(ctx.currentTime + at + 0.3)
+    if (ctx().state === 'suspended') ctx().resume().catch(() => {})
+    tone(880, 0, 0.25, 0.35)
+    tone(1175, 0.18, 0.3, 0.35)
+  } catch { /* audio unavailable */ }
+}
+
+/** Louder, repeated bell for "waiter called" / "bill requested" so staff notice it. */
+export function bell() {
+  try {
+    if (ctx().state === 'suspended') ctx().resume().catch(() => {})
+    for (let r = 0; r < 3; r++) {
+      tone(1320, r * 0.45, 0.35, 0.5, 'triangle')
+      tone(990, r * 0.45 + 0.12, 0.4, 0.45, 'triangle')
     }
-    play(880, 0)
-    play(1175, 0.18)
-    setTimeout(() => ctx.close(), 800)
-  } catch { /* audio not allowed yet */ }
+  } catch { /* audio unavailable */ }
 }
 
 /** Friendly three-note chime for the customer's "order ready" alert. */
 export function chime() {
   try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    const ctx = new Ctx()
-    ;[659, 784, 1047].forEach((freq, i) => {
-      const o = ctx.createOscillator()
-      const g = ctx.createGain()
-      const at = ctx.currentTime + i * 0.16
-      o.type = 'triangle'
-      o.frequency.value = freq
-      g.gain.setValueAtTime(0.0001, at)
-      g.gain.exponentialRampToValueAtTime(0.3, at + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.5)
-      o.connect(g).connect(ctx.destination)
-      o.start(at)
-      o.stop(at + 0.55)
-    })
-    setTimeout(() => ctx.close(), 1200)
+    if (ctx().state === 'suspended') ctx().resume().catch(() => {})
+    ;[659, 784, 1047].forEach((freq, i) => tone(freq, i * 0.16, 0.5, 0.3, 'triangle'))
   } catch { /* audio blocked until the user has interacted */ }
 }
 

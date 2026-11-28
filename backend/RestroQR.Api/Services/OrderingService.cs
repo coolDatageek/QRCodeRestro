@@ -139,17 +139,20 @@ public class OrderingService(AppDbContext db, Realtime realtime)
     public async Task RequestBillAsync(string tableToken, CancellationToken ct)
     {
         var table = await GetTableByTokenAsync(tableToken, ct);
-        var session = await db.Sessions.FirstOrDefaultAsync(s => s.TableId == table.Id && s.Status != SessionStatus.Closed, ct)
+        var session = await db.Sessions.Include(s => s.Customer).FirstOrDefaultAsync(s => s.TableId == table.Id && s.Status != SessionStatus.Closed, ct)
                       ?? throw AppException.BadRequest("You haven't ordered anything yet.");
         session.Status = SessionStatus.BillRequested;
         await db.SaveChangesAsync(ct);
-        await realtime.BillRequested(table.Id, table.Number, session.Id);
+        await realtime.BillRequested(table.Id, table.Number, session.Id, session.Customer?.Name);
         await realtime.TableChanged(table.Id);
     }
 
     public async Task CallWaiterAsync(string tableToken, string? customerName, CancellationToken ct)
     {
         var table = await GetTableByTokenAsync(tableToken, ct);
+        // If the caller hasn't entered their name on this phone, use the name on the table's open bill.
+        customerName ??= await db.Sessions.Where(s => s.TableId == table.Id && s.Status != SessionStatus.Closed && s.Customer != null)
+            .Select(s => s.Customer!.Name).FirstOrDefaultAsync(ct);
         await realtime.WaiterCalled(table.Id, table.Number, customerName);
     }
 

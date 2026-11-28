@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Spinner, Toaster } from './components/ui'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import CustomerApp from './customer/CustomerApp'
 import InvoicePage from './bill/InvoicePage'
 import DemoLanding from './DemoLanding'
@@ -23,6 +24,7 @@ const OffersManager = lazy(() => import('./admin/OffersManager'))
 export default function App() {
   return (
     <BrowserRouter>
+      <ErrorBoundary>
       <Toaster />
       <Suspense fallback={<Spinner className="min-h-dvh" />}>
         <Routes>
@@ -49,6 +51,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </Suspense>
+      </ErrorBoundary>
     </BrowserRouter>
   )
 }

@@ -28,6 +28,15 @@ export default function InvoicePage() {
       .catch(e => setError(e instanceof ApiError && e.status === 404 ? 'This bill link is not valid.' : 'Could not load the bill.'))
   }, [token])
 
+  const pdfUrl = `/api/public/bills/${token}/pdf`
+  // Fetch the PDF up front so "Share" can hand the real file to WhatsApp etc. inside the tap.
+  // (Hooks must stay above the early returns below.)
+  const [pdfFile, setPdfFile] = useState<File | null>(null)
+  useEffect(() => {
+    if (!inv) return
+    fetch(pdfUrl).then(r => (r.ok ? r.blob() : Promise.reject())).then(b => setPdfFile(new File([b], `${inv.billNumber ?? 'bill'}.pdf`, { type: 'application/pdf' }))).catch(() => {})
+  }, [pdfUrl, inv])
+
   if (error) return <div className="aurora flex min-h-dvh flex-col items-center justify-center gap-3 p-6 text-center"><Receipt className="size-10 text-zinc-400" /><p className="text-zinc-300">{error}</p></div>
   if (!inv) return <Spinner className="min-h-dvh" />
 
@@ -37,12 +46,6 @@ export default function InvoicePage() {
   const st = statusStyle[inv.paymentStatus]
   const url = location.href
 
-  const pdfUrl = `/api/public/bills/${token}/pdf`
-  // Fetch the PDF up front so "Share" can hand the real file to WhatsApp etc. inside the tap.
-  const [pdfFile, setPdfFile] = useState<File | null>(null)
-  useEffect(() => {
-    fetch(pdfUrl).then(r => (r.ok ? r.blob() : Promise.reject())).then(b => setPdfFile(new File([b], `${inv.billNumber ?? 'bill'}.pdf`, { type: 'application/pdf' }))).catch(() => {})
-  }, [pdfUrl, inv.billNumber, inv.total, inv.paymentStatus])
 
   function share() {
     const text = `${inv!.restaurant.name} bill ${inv!.billNumber ?? ''}: ${cur}${f2(inv!.total)}`
