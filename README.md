@@ -113,40 +113,22 @@ RestroQR/
 
 ## Deploy for free (demo link for your friend)
 
-You'll use three free services: **GitHub** for the code, **Neon** for the PostgreSQL database (free, doesn't expire), and **Render** to run the app (free web service).
-Render builds the `Dockerfile` in this repo: the website and API run as one app, so you get **one link** for everything.
+### One click on Render (database included)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/coolDatageek/QRCodeRestro)
 
-### 1. Put the code on GitHub
-```bash
-cd /path/to/RestroQR
-git push -u origin main          # remote: https://github.com/coolDatageek/QRCodeRestro
-```
-When asked to log in, use the **coolDatageek** account. For the password, paste a personal access token
-(GitHub → Settings → Developer settings → Personal access tokens → *Generate new token (classic)* → tick `repo`).
+1. Open **https://render.com/deploy?repo=https://github.com/coolDatageek/QRCodeRestro** (or click the button above).
+2. Sign in to Render with GitHub.
+3. Render shows the blueprint: a free web service **restroqr** and a free database **restroqr-db**.
+   It asks for one value: **Seed__OwnerPassword**. Type the password you want for the owner login, e.g. `Demo@2026`.
+4. Click **Apply** / **Deploy Blueprint**. The first build takes about 5–8 minutes. When the service says **Live**, open its address
+   (shown at the top, like `https://restroqr.onrender.com`).
 
-### 2. Create the free database (Neon)
-1. Sign up at **https://neon.tech** (Google/GitHub login works).
-2. Create a project. Pick region **Asia Pacific (Singapore)**, the closest to India.
-3. On the dashboard click **Connect**, then copy the connection string. It looks like
-   `postgresql://user:password@ep-xxxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
+The QR codes automatically use that address. Nothing else to set up.
 
-### 3. Run the app (Render)
-1. Sign up at **https://render.com** with your GitHub account and allow it to see the `QRCodeRestro` repo.
-2. Click **New → Blueprint**, pick the repo. Render reads `render.yaml` and asks for three values:
+> Render's free database **expires after 30 days**. For something longer, create a free database at **https://neon.tech**
+> (it doesn't expire) and, in Render → restroqr → Environment, set `ConnectionStrings__Default` to the Neon connection string.
 
-   | Setting | What to enter |
-   |---|---|
-   | `ConnectionStrings__Default` | the Neon connection string from step 2 |
-   | `App__PublicBaseUrl` | `https://restroqr.onrender.com` (your service address; see the note below) |
-   | `Seed__OwnerPassword` | a password for the owner login, e.g. `Demo@2026` |
-
-3. Click **Apply**. The first build takes about 5–8 minutes. When it says **Live**, open your link.
-
-**Note on the address:** Render shows your address at the top of the service page. If it isn't exactly `https://restroqr.onrender.com`
-(the name may be taken), go to **Environment**, set `App__PublicBaseUrl` to the real address and save. Render redeploys
-automatically. This address is what the **QR codes** point to, so it must be right.
-
-### 4. Send the demo to your friend
+### Send the demo to your friend
 - **Link:** `https://<your-app>.onrender.com`. The home page shows 3 table QR codes to scan, plus a button to the dashboard.
 - **Dashboard login:** `owner@restro.local` and the password you chose. Send it to them privately.
 - Best experience: dashboard open on a laptop, QR scanned with a phone. Orders appear live with a sound.
@@ -163,6 +145,9 @@ automatically. This address is what the **QR codes** point to, so it must be rig
 - Set `App__DemoMode` = `false` so the home page doesn't show QR codes publicly (it then goes straight to the dashboard).
 - Use a paid always-on plan (Render Starter ~$7/month) so it never sleeps, and add your own domain.
 - Change the owner password in **Settings** and add staff accounts.
+
+### Updating the code
+Push to `main` and Render redeploys automatically.
 
 ### Run the production build on your Mac (optional check)
 ```bash

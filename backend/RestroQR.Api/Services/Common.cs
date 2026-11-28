@@ -102,6 +102,8 @@ public static class PublicUrls
     public static string BaseUrl(HttpRequest request, AppOptions options)
     {
         if (!string.IsNullOrWhiteSpace(options.PublicBaseUrl)) return options.PublicBaseUrl.TrimEnd('/');
+        // Render sets this automatically to the service's public https address.
+        if (Environment.GetEnvironmentVariable("RENDER_EXTERNAL_URL") is { Length: > 0 } render) return render.TrimEnd('/');
         var host = request.Headers["X-Forwarded-Host"].FirstOrDefault() ?? request.Host.Value ?? "localhost";
         var scheme = request.Headers["X-Forwarded-Proto"].FirstOrDefault() ?? request.Scheme;
         var uri = new Uri($"{scheme}://{host}");

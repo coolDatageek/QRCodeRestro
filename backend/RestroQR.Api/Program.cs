@@ -149,7 +149,13 @@ static class DbConnection
             Database = uri.AbsolutePath.Trim('/'),
             Username = userInfo[0],
             Password = userInfo.Length > 1 ? userInfo[1] : null,
-            SslMode = string.Equals(query["sslmode"], "disable", StringComparison.OrdinalIgnoreCase) ? Npgsql.SslMode.Disable : Npgsql.SslMode.Require,
+            // Use SSL when the URL asks for it (Neon: sslmode=require); otherwise use it if the server offers it (Render internal URLs).
+            SslMode = query["sslmode"]?.ToLowerInvariant() switch
+            {
+                "disable" => Npgsql.SslMode.Disable,
+                "require" or "verify-ca" or "verify-full" => Npgsql.SslMode.Require,
+                _ => Npgsql.SslMode.Prefer,
+            },
         };
         return b.ConnectionString;
     }
