@@ -23,14 +23,21 @@ public static class Seeder
 
         if (!await db.StaffUsers.AnyAsync())
         {
-            if (string.IsNullOrWhiteSpace(o.OwnerPassword))
-                throw new InvalidOperationException("Seed:OwnerPassword must be set to create the first owner account.");
+            // No password configured: create a random one and print it once, instead of refusing to start.
+            var generated = string.IsNullOrWhiteSpace(o.OwnerPassword);
+            var password = generated
+                ? "Owner-" + Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(9)).Replace('+', 'x').Replace('/', 'y')
+                : o.OwnerPassword;
             db.StaffUsers.Add(new StaffUser
             {
                 Name = o.OwnerName, Email = o.OwnerEmail.Trim().ToLowerInvariant(),
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword(o.OwnerPassword), Role = StaffRole.Owner,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(password), Role = StaffRole.Owner,
             });
-            log.LogWarning("Created owner account {Email}. Change the password after first login.", o.OwnerEmail);
+            if (generated)
+                log.LogWarning("==== FIRST OWNER LOGIN ====  Email: {Email}  Password: {Password}  (no Seed__OwnerPassword was set; change it in Settings after logging in)",
+                    o.OwnerEmail, password);
+            else
+                log.LogWarning("Created owner account {Email}. Change the password after first login.", o.OwnerEmail);
         }
 
         var freshMenu = !await db.Categories.AnyAsync();
