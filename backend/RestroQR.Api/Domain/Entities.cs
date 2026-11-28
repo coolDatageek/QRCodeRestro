@@ -32,6 +32,8 @@ public class RestaurantSettings
     public decimal ServiceChargePercent { get; set; }
     public string TimeZone { get; set; } = "Asia/Kolkata";
     public bool IsOrderingOpen { get; set; } = true;
+    /// <summary>Shown to customers while the kitchen is closed, e.g. "We open at 7 PM".</summary>
+    public string? ClosedMessage { get; set; }
     public string? BillFooter { get; set; } = "Thank you! Visit again.";
 }
 

@@ -40,10 +40,11 @@ public static class Mappers
 
     public static SettingsDto ToDto(this RestaurantSettings s) => new(
         s.Name, s.Tagline, s.Address, s.Phone, s.LogoUrl, s.CoverImageUrl, s.GstNumber, s.CurrencySymbol, s.TaxPercent,
-        s.ServiceChargePercent, s.TimeZone, s.IsOrderingOpen, s.BillFooter);
+        s.ServiceChargePercent, s.TimeZone, s.IsOrderingOpen, s.BillFooter, s.ClosedMessage);
 
     public static PublicSettingsDto ToPublicDto(this RestaurantSettings s) => new(
-        s.Name, s.Tagline, s.LogoUrl, s.CoverImageUrl, s.CurrencySymbol, s.TaxPercent, s.ServiceChargePercent, s.IsOrderingOpen);
+        s.Name, s.Tagline, s.LogoUrl, s.CoverImageUrl, s.CurrencySymbol, s.TaxPercent, s.ServiceChargePercent, s.IsOrderingOpen,
+        s.IsOrderingOpen ? null : s.ClosedMessage);
 
     public static TableDto ToDto(this DiningTable t, string baseUrl) => new(
         t.Id, t.Number, t.Label, t.Capacity, t.IsActive, t.QrToken, QrUrl(t, baseUrl));
@@ -90,6 +91,9 @@ public class Realtime(IHubContext<RestaurantHub> hub)
         hub.Clients.Group(StaffGroup).SendAsync("billRequested", new { tableId, tableNumber, sessionId, customerName, at = DateTime.UtcNow });
 
     public Task MenuChanged() => hub.Clients.All.SendAsync("menuChanged");
+
+    /// <summary>Kitchen opened/closed: every customer phone and dashboard refreshes immediately.</summary>
+    public Task KitchenChanged(bool isOpen, string? message) => hub.Clients.All.SendAsync("kitchenChanged", new { isOpen, message });
 }
 
 public static class PublicUrls

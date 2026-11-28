@@ -31,7 +31,11 @@ public record SettingsDto(
     [Range(0, 30)] decimal ServiceChargePercent,
     [Required] string TimeZone,
     bool IsOrderingOpen,
-    string? BillFooter);
+    string? BillFooter,
+    string? ClosedMessage = null);
+
+/// <summary>Owner's kitchen open/closed switch.</summary>
+public record KitchenStatusRequest(bool IsOpen, [MaxLength(200)] string? ClosedMessage);
 
 // ---------- Menu ----------
 public record CategoryDto(int Id, string Name, int SortOrder, bool IsActive, int ItemCount);
@@ -67,7 +71,7 @@ public record BulkTablesRequest([Range(1, 200)] int Count, [Range(1, 50)] int Ca
 public record PublicTableDto(int TableId, int Number, string? Label);
 public record PublicMenuCategory(int Id, string Name, List<MenuItemDto> Items);
 public record PublicMenuResponse(PublicTableDto Table, PublicSettingsDto Restaurant, List<PublicMenuCategory> Categories, List<OfferDto> Offers);
-public record PublicSettingsDto(string Name, string? Tagline, string? LogoUrl, string? CoverImageUrl, string CurrencySymbol, decimal TaxPercent, decimal ServiceChargePercent, bool IsOrderingOpen);
+public record PublicSettingsDto(string Name, string? Tagline, string? LogoUrl, string? CoverImageUrl, string CurrencySymbol, decimal TaxPercent, decimal ServiceChargePercent, bool IsOrderingOpen, string? ClosedMessage);
 
 public record IdentifyRequest(
     [Required, MaxLength(120), MinLength(2)] string Name,

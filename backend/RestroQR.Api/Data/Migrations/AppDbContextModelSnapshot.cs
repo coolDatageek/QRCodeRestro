@@ -442,6 +442,10 @@ namespace RestroQR.Api.Data.Migrations
                     b.Property<string>("BillFooter")
                         .HasColumnType("text");
 
+                    b.Property<string>("ClosedMessage")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("CoverImageUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");

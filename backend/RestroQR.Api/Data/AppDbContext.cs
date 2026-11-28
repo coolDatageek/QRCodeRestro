@@ -42,6 +42,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.TimeZone).HasMaxLength(64);
             e.Property(x => x.LogoUrl).HasMaxLength(500);
             e.Property(x => x.CoverImageUrl).HasMaxLength(500);
+            e.Property(x => x.ClosedMessage).HasMaxLength(200);
         });
 
         m.Entity<StaffUser>(e =>

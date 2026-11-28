@@ -5,7 +5,7 @@ import { BarChart3, BookOpen, ChefHat, Gift, LayoutGrid, LogOut, Menu as MenuIco
 import { api, createHub, staffAuth } from '../lib/api'
 import type { Order, Settings as SettingsT, Staff, StaffRole } from '../lib/types'
 import { audioReady, beep, bell, setCurrency, unlockAudio } from '../lib/format'
-import { Button, cx, errMsg, Field, Input, Spinner, toast } from '../components/ui'
+import { Button, cx, errMsg, Field, Input, Modal, Spinner, toast } from '../components/ui'
 import { ThemeToggle } from '../components/ThemeToggle'
 
 /* ---------------- Auth ---------------- */
@@ -130,7 +130,8 @@ export function AdminLayout() {
     const hub = createHub(true)
     hubRef.current = hub
     const emit = (event: string) => (p: unknown) => listeners.current.get(event)?.forEach(h => (h as (x: unknown) => void)(p))
-    for (const ev of ['orderCreated', 'orderUpdated', 'tableChanged', 'waiterCalled', 'billRequested', 'menuChanged']) hub.on(ev, emit(ev))
+    for (const ev of ['orderCreated', 'orderUpdated', 'tableChanged', 'waiterCalled', 'billRequested', 'menuChanged', 'kitchenChanged']) hub.on(ev, emit(ev))
+    hub.on('kitchenChanged', () => { reloadSettings().catch(() => {}) })
 
     const pushAlert = (text: string) => {
       const id = Date.now() + Math.random()
@@ -150,7 +151,7 @@ export function AdminLayout() {
     hub.onclose(() => setConnected(false))
     const started = hub.start().then(() => setConnected(true)).catch(() => setConnected(false))
     return () => { started.finally(() => hub.stop()) }
-  }, [user])
+  }, [user, reloadSettings])
 
   const on = useCallback((event: string, h: Handler) => {
     const set = listeners.current.get(event) ?? new Set()
@@ -223,6 +224,7 @@ export function AdminLayout() {
             <button className="-ml-1 rounded-lg p-1.5 text-zinc-300 hover:bg-white/[0.06] lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Open menu"><MenuIcon className="size-6" /></button>
             <div className="font-display font-semibold text-white lg:hidden">{current?.label}</div>
             <div className="ml-auto flex items-center gap-2">
+              <KitchenSwitch isOwner={user.role === 'Owner'} settings={settings} onChanged={setSettings} />
               <ThemeToggle className="size-9" />
               <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', connected ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300')}>
                 {connected ? <span className="size-2 rounded-full bg-emerald-400 pulse-ring" /> : <WifiOff className="size-3.5" />}{connected ? 'Live' : 'Reconnecting…'}
@@ -264,4 +266,57 @@ export function AdminLayout() {
 export function RequireRole({ roles, children }: { roles: StaffRole[]; children: ReactNode }) {
   const { user } = useAuth()
   return roles.includes(user.role) ? <>{children}</> : <Navigate to="/admin" replace />
+}
+
+/** Kitchen open/closed. Only the owner can change it; everyone else sees the status. Takes effect immediately for customers. */
+function KitchenSwitch({ isOwner, settings, onChanged }: { isOwner: boolean; settings: SettingsT; onChanged: (s: SettingsT) => void }) {
+  const [open, setOpen] = useState(false)
+  const [message, setMessage] = useState(settings.closedMessage ?? '')
+  const [busy, setBusy] = useState(false)
+  const isOpen = settings.isOrderingOpen
+
+  async function save(next: boolean) {
+    setBusy(true)
+    try {
+      const s = await api.put<SettingsT>('/api/admin/settings/kitchen', { isOpen: next, closedMessage: next ? null : message })
+      onChanged(s)
+      setOpen(false)
+      toast.success(next ? 'Kitchen is open. Customers can order again.' : 'Kitchen closed. Customers can no longer order.')
+    } catch (e) { toast.error(errMsg(e)) } finally { setBusy(false) }
+  }
+
+  const pill = (
+    <span className={cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ring-1',
+      isOpen ? 'bg-emerald-400/10 text-emerald-300 ring-emerald-400/30' : 'bg-rose-500/15 text-rose-300 ring-rose-400/40')}>
+      <span className={cx('size-2 rounded-full', isOpen ? 'bg-emerald-400' : 'bg-rose-400')} />
+      {isOpen ? 'Kitchen open' : 'Kitchen closed'}
+    </span>
+  )
+  if (!isOwner) return <span title="Only the owner can open or close the kitchen">{pill}</span>
+
+  return (
+    <>
+      <button onClick={() => { setMessage(settings.closedMessage ?? ''); setOpen(true) }} title="Open or close the kitchen">{pill}</button>
+      <Modal open={open} onClose={() => setOpen(false)} title={isOpen ? 'Close the kitchen?' : 'Open the kitchen?'}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+            {isOpen
+              ? <Button variant="danger" loading={busy} onClick={() => save(false)}>Close kitchen now</Button>
+              : <Button variant="success" loading={busy} onClick={() => save(true)}>Open kitchen now</Button>}
+          </div>
+        }>
+        {isOpen ? (
+          <div className="space-y-4">
+            <p className="text-sm text-zinc-400">Customers will still see the menu, but they can't place orders until you open again. Orders already placed are not affected.</p>
+            <Field label="Message for customers (optional)" hint="Shown on the menu while closed.">
+              <Input maxLength={200} value={message} onChange={e => setMessage(e.target.value)} placeholder="e.g. Kitchen closed — we open at 7 PM" />
+            </Field>
+          </div>
+        ) : (
+          <p className="text-sm text-zinc-400">Customers can start ordering again right away.{settings.closedMessage ? ` The message “${settings.closedMessage}” will be hidden.` : ''}</p>
+        )}
+      </Modal>
+    </>
+  )
 }

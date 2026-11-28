@@ -11,12 +11,12 @@ export interface Staff { id: number; name: string; email: string; role: StaffRol
 export interface Settings {
   name: string; tagline?: string | null; address?: string | null; phone?: string | null; logoUrl?: string | null; coverImageUrl?: string | null
   gstNumber?: string | null; currencySymbol: string; taxPercent: number; serviceChargePercent: number
-  timeZone: string; isOrderingOpen: boolean; billFooter?: string | null
+  timeZone: string; isOrderingOpen: boolean; billFooter?: string | null; closedMessage?: string | null
 }
 
 export interface PublicSettings {
   name: string; tagline?: string | null; logoUrl?: string | null; coverImageUrl?: string | null; currencySymbol: string
-  taxPercent: number; serviceChargePercent: number; isOrderingOpen: boolean
+  taxPercent: number; serviceChargePercent: number; isOrderingOpen: boolean; closedMessage?: string | null
 }
 
 export interface Variant { id: number; name: string; price: number }

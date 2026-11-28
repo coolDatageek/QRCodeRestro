@@ -45,7 +45,7 @@ public class AuthController(AppDbContext db, TokenService tokens) : ControllerBa
 [ApiController]
 [Route("api/admin/settings")]
 [Authorize(Roles = Roles.AllStaff)]
-public class SettingsController(AppDbContext db) : ControllerBase
+public class SettingsController(AppDbContext db, Realtime realtime) : ControllerBase
 {
     [HttpGet]
     public async Task<SettingsDto> Get(CancellationToken ct) => (await db.GetSettingsAsync(ct)).ToDto();
@@ -70,9 +70,23 @@ public class SettingsController(AppDbContext db) : ControllerBase
         s.TaxPercent = dto.TaxPercent;
         s.ServiceChargePercent = dto.ServiceChargePercent;
         s.TimeZone = dto.TimeZone;
-        s.IsOrderingOpen = dto.IsOrderingOpen;
+        // Opening/closing the kitchen is owner-only and has its own endpoint (below); keep the current value here.
         s.BillFooter = dto.BillFooter;
         await db.SaveChangesAsync(ct);
+        return s.ToDto();
+    }
+
+    /// <summary>Owner-only kitchen switch. Takes effect immediately for every customer.</summary>
+    [HttpPut("kitchen")]
+    [Authorize(Roles = Roles.Owner)]
+    public async Task<SettingsDto> SetKitchen(KitchenStatusRequest req, CancellationToken ct)
+    {
+        var s = await db.Settings.FirstOrDefaultAsync(ct);
+        if (s is null) { s = new RestaurantSettings(); db.Settings.Add(s); }
+        s.IsOrderingOpen = req.IsOpen;
+        if (req.ClosedMessage is not null) s.ClosedMessage = string.IsNullOrWhiteSpace(req.ClosedMessage) ? null : req.ClosedMessage.Trim();
+        await db.SaveChangesAsync(ct);
+        await realtime.KitchenChanged(s.IsOrderingOpen, s.IsOrderingOpen ? null : s.ClosedMessage);
         return s.ToDto();
     }
 }

@@ -40,12 +40,9 @@ function RestaurantSettings({ readOnly }: { readOnly: boolean }) {
   return (
     <Card>
       <form onSubmit={save} className="space-y-4">
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.03] p-4">
-          <div>
-            <div className="font-semibold">Accepting orders</div>
-            <div className="text-sm text-zinc-400">Turn off to stop new QR orders (e.g. kitchen closed).</div>
-          </div>
-          <Toggle checked={f.isOrderingOpen} disabled={readOnly} onChange={v => set('isOrderingOpen', v)} label="Accepting orders" />
+        <div className="flex items-center gap-3 rounded-xl bg-white/[0.03] p-4 text-sm text-zinc-400 ring-1 ring-white/[0.06]">
+          <span className="text-lg">🍳</span>
+          <span>To stop or start taking orders, use the <b className="text-zinc-200">Kitchen open / closed</b> switch at the top of the dashboard (owner only). It takes effect immediately.</span>
         </div>
         <fieldset disabled={readOnly} className="space-y-4">
           <div>

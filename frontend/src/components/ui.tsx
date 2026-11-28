@@ -1,4 +1,5 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { createPortal } from 'react-dom'
 import { CheckCircle2, Info, Loader2, X, XCircle } from 'lucide-react'
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -84,7 +85,8 @@ export function Modal({ open, onClose, title, children, footer, wide }:
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
   }, [open, onClose])
   if (!open) return null
-  return (
+  // Rendered at the end of <body> so blurred/sticky parents (like the header) can't clip or shift it.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
       <div className={cx('relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl border border-white/10 bg-panel shadow-2xl shadow-black/60 animate-slideup sm:rounded-3xl sm:animate-pop',
@@ -99,7 +101,8 @@ export function Modal({ open, onClose, title, children, footer, wide }:
         <div className="overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="border-t border-white/[0.06] px-5 py-4 pb-safe">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

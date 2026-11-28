@@ -88,6 +88,11 @@ export default function CustomerApp() {
     })
     hub.on('tableChanged', () => loadBill())
     hub.on('menuChanged', () => loadMenu())
+    hub.on('kitchenChanged', (k: { isOpen: boolean; message?: string | null }) => {
+      loadMenu()
+      if (k.isOpen) toast.success('The kitchen is open — you can order now!')
+      else toast.info(k.message || 'The kitchen is closed for now.')
+    })
     hub.onreconnected(() => { hub.invoke('JoinTable', token); loadBill() })
     // Wait for start to settle before stopping, otherwise SignalR logs a negotiation error.
     const started = hub.start().then(() => hub.invoke('JoinTable', token)).catch(() => {})
@@ -177,7 +182,7 @@ export default function CustomerApp() {
               {r.tagline && <p className="mt-1 text-[15px] text-onaccent/90 drop-shadow">{r.tagline}</p>}
               <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium">
                 <span className="glass rounded-full px-2.5 py-1">🍽️ Dine-in</span>
-                <span className="glass rounded-full px-2.5 py-1">{r.isOrderingOpen ? '🟢 Taking orders' : '🔴 Not taking orders'}</span>
+                <span className="glass rounded-full px-2.5 py-1">{r.isOrderingOpen ? '🟢 Taking orders' : '🔴 Kitchen closed'}</span>
                 {r.taxPercent > 0 && <span className="glass rounded-full px-2.5 py-1">GST {r.taxPercent}%</span>}
               </div>
             </div>
@@ -199,13 +204,17 @@ export default function CustomerApp() {
         </div>
 
         {!r.isOrderingOpen && (
-          <div className="mx-4 mt-4 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm font-medium text-amber-200">
-            We're not taking orders right now. You can still browse the menu.
+          <div className="mx-4 mt-4 flex items-start gap-3 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3.5">
+            <span className="text-xl">🍳</span>
+            <div>
+              <div className="font-bold text-rose-200">Kitchen closed</div>
+              <div className="text-sm text-rose-200/80">{r.closedMessage || "We're not taking orders right now. You can still browse the menu."}</div>
+            </div>
           </div>
         )}
 
         {view === 'menu'
-          ? <MenuView menu={menu} cart={cart} onOpen={setDetail} onQuickAdd={i => (i.variants.length ? setDetail(i) : add(i))} onChange={changeQty} onAddOffer={addOffer} />
+          ? <MenuView menu={menu} cart={cart} onOpen={setDetail} onQuickAdd={i => (i.variants.length ? setDetail(i) : add(i))} onChange={changeQty} onAddOffer={addOffer} canOrder={r.isOrderingOpen} />
           : <OrdersView bill={bill} hadBill={hadBill.current} token={token} customer={customer} onOrderMore={() => setView('menu')} onRefresh={loadBill} />}
       </div>
 
@@ -266,7 +275,7 @@ export default function CustomerApp() {
         )}
       </Modal>
 
-      <DishSheet item={detail} onClose={() => setDetail(null)}
+      <DishSheet item={detail} canOrder={r.isOrderingOpen} onClose={() => setDetail(null)}
         onAdd={(id, qty) => { add(detail!, id, qty); setDetail(null); toast.success(`Added ${detail!.name}`) }} />
 
       <Modal open={!!ready} onClose={() => setReady(null)}>
@@ -291,8 +300,8 @@ export default function CustomerApp() {
 
 /* ---------------- Menu ---------------- */
 
-function MenuView({ menu, cart, onOpen, onQuickAdd, onChange, onAddOffer }:
-  { menu: PublicMenu; cart: CartLine[]; onOpen: (i: MenuItem) => void; onQuickAdd: (i: MenuItem) => void; onChange: (key: string, d: number) => void; onAddOffer: (o: Offer) => void }) {
+function MenuView({ menu, cart, onOpen, onQuickAdd, onChange, onAddOffer, canOrder }:
+  { menu: PublicMenu; cart: CartLine[]; onOpen: (i: MenuItem) => void; onQuickAdd: (i: MenuItem) => void; onChange: (key: string, d: number) => void; onAddOffer: (o: Offer) => void; canOrder: boolean }) {
   const [q, setQ] = useState('')
   const [vegOnly, setVegOnly] = useState(false)
   const [activeCat, setActiveCat] = useState<number | null>(menu.categories[0]?.id ?? null)
@@ -357,7 +366,7 @@ function MenuView({ menu, cart, onOpen, onQuickAdd, onChange, onAddOffer }:
           <h2 className="flex items-center gap-2 px-4 text-lg font-bold text-white"><Gift className="size-5 text-fuchsia-400" /> Combos & deals</h2>
           <div className="no-scrollbar mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
             {menu.offers.filter(o => !vegOnly || o.kind === 'Deal' || o.isVeg).map(o => (
-              <OfferCard key={o.id} offer={o} inCart={cart.find(l => l.offerId === o.id)?.qty ?? 0} onAdd={() => onAddOffer(o)} />
+              <OfferCard key={o.id} offer={o} inCart={cart.find(l => l.offerId === o.id)?.qty ?? 0} onAdd={() => onAddOffer(o)} canOrder={canOrder} />
             ))}
           </div>
         </section>
@@ -378,10 +387,12 @@ function MenuView({ menu, cart, onOpen, onQuickAdd, onChange, onAddOffer }:
                   <div className="line-clamp-1 font-semibold text-white">{item.name}</div>
                   <div className="mt-1 flex items-center justify-between">
                     <span className="text-sm font-bold text-accent">{money(item.price)}</span>
-                    <span onClick={e => { e.stopPropagation(); onQuickAdd(item) }}
-                      className="flex size-7 items-center justify-center rounded-full bg-accent text-onaccent glow" role="button" aria-label={`Add ${item.name}`}>
-                      <Plus className="size-4" />
-                    </span>
+                    {canOrder && (
+                      <span onClick={e => { e.stopPropagation(); onQuickAdd(item) }}
+                        className="flex size-7 items-center justify-center rounded-full bg-accent text-onaccent glow" role="button" aria-label={`Add ${item.name}`}>
+                        <Plus className="size-4" />
+                      </span>
+                    )}
                   </div>
                 </div>
               </button>
@@ -419,6 +430,8 @@ function MenuView({ menu, cart, onOpen, onQuickAdd, onChange, onAddOffer }:
                       <div className="absolute inset-x-0 bottom-0 flex justify-center" onClick={e => e.stopPropagation()}>
                         {!item.isAvailable ? (
                           <span className="glass-strong rounded-xl px-3 py-1.5 text-xs font-bold text-zinc-300">Sold out</span>
+                        ) : !canOrder ? (
+                          <span className="glass-strong rounded-xl px-3 py-1.5 text-xs font-bold text-zinc-400">Closed</span>
                         ) : qty > 0 && item.variants.length === 0 ? (
                           <Stepper qty={qty} onMinus={() => onChange(singleKey, -1)} onPlus={() => onChange(singleKey, 1)} solid />
                         ) : (
@@ -441,7 +454,7 @@ function MenuView({ menu, cart, onOpen, onQuickAdd, onChange, onAddOffer }:
   )
 }
 
-function OfferCard({ offer: o, inCart, onAdd }: { offer: Offer; inCart: number; onAdd: () => void }) {
+function OfferCard({ offer: o, inCart, onAdd, canOrder }: { offer: Offer; inCart: number; onAdd: () => void; canOrder: boolean }) {
   const upcoming = o.state === 'Upcoming'
   const save = o.price && o.originalPrice > o.price ? o.originalPrice - o.price : 0
   return (
@@ -476,9 +489,9 @@ function OfferCard({ offer: o, inCart, onAdd }: { offer: Offer; inCart: number; 
             </div>
           ) : <span className="text-sm font-semibold text-violet-300">{upcoming ? 'Coming soon' : 'Ask our staff'}</span>}
           {o.kind === 'Combo' && (
-            o.isOrderable
+            o.isOrderable && canOrder
               ? <button onClick={onAdd} className="bg-accent glow rounded-xl px-4 py-2 text-sm font-bold text-onaccent active:scale-95">{inCart ? `${inCart} added +` : 'ADD'}</button>
-              : <span className="rounded-xl bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-400">{upcoming ? 'Not yet' : 'Unavailable'}</span>
+              : <span className="rounded-xl bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-400">{upcoming ? 'Not yet' : !canOrder ? 'Closed' : 'Unavailable'}</span>
           )}
         </div>
       </div>
@@ -513,7 +526,7 @@ function notifyCustomer(orderId: number, status: OrderStatus, show: (v: { id: nu
 }
 
 /** Dish detail: big photo, description, options, quantity. */
-function DishSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: () => void; onAdd: (variantId: number | null, qty: number) => void }) {
+function DishSheet({ item, onClose, onAdd, canOrder }: { item: MenuItem | null; onClose: () => void; onAdd: (variantId: number | null, qty: number) => void; canOrder: boolean }) {
   const [sel, setSel] = useState<number | null>(null)
   const [qty, setQty] = useState(1)
   useEffect(() => { setSel(item?.variants[0]?.id ?? null); setQty(1) }, [item])
@@ -522,7 +535,7 @@ function DishSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: (
   const price = v?.price ?? item.price
   return (
     <Modal open onClose={onClose}
-      footer={item.isAvailable ? (
+      footer={!canOrder ? <p className="text-center font-semibold text-rose-300">🍳 Kitchen closed — ordering is paused</p> : item.isAvailable ? (
         <div className="flex items-center gap-3">
           <Stepper qty={qty} onMinus={() => setQty(q => Math.max(1, q - 1))} onPlus={() => setQty(q => Math.min(50, q + 1))} big />
           <Button size="lg" className="flex-1" disabled={item.variants.length > 0 && !sel} onClick={() => onAdd(item.variants.length ? sel : null, qty)}>
